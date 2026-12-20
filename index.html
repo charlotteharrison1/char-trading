@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candle run</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--silver:#c0c0c0;--dark:#808080;--navy:#000080;--up:#007a00;--down:#c00000;--ink:#000;--paper:#fffdf3;--mono:"Courier Prime","Courier New",Courier,monospace;--ui:Tahoma,Verdana,"MS Sans Serif",Geneva,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:#fff;color:var(--ink);font:14px/1.4 var(--ui)}
+.up{color:var(--up)}.down{color:var(--down)}
+.mono,.price{font-family:var(--mono)}
+
+/* ticker tape */
+.tape{border-top:2px solid #000;background:#fff;overflow:hidden;white-space:nowrap;font:700 15px var(--mono);padding:6px 0}
+.tape div{display:inline-block;padding-left:100%;animation:tape 30s linear infinite}
+.tape span{margin-right:40px}
+@keyframes tape{to{transform:translateX(-100%)}}
+@media(prefers-reduced-motion:reduce){.tape div{animation:none;padding-left:16px}}
+
+/* windows 95 chrome */
+.win{background:var(--silver);border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:inset -1px -1px var(--dark),inset 1px 1px #dfdfdf;padding:3px}
+.bar{background:linear-gradient(90deg,var(--navy),#1084d0);color:#fff;font-weight:700;padding:3px 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.inset{background:#fff;border:2px solid;border-color:var(--dark) #fff #fff var(--dark);box-shadow:inset 1px 1px #000}
+button{font:13px var(--ui);color:#000;background:var(--silver);border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:inset -1px -1px var(--dark),inset 1px 1px #dfdfdf;min-height:32px;padding:0 14px;cursor:pointer}
+button:active:not(:disabled){border-color:#000 #fff #fff #000;box-shadow:inset 1px 1px var(--dark)}
+button:focus-visible,.chip:focus-visible,.stock .top:focus-visible{outline:1px dotted #000;outline-offset:-4px}
+button:disabled{color:var(--dark);text-shadow:1px 1px #fff;cursor:default}
+button b{text-decoration:underline}
+
+.wrap{max-width:1340px;margin:16px auto;padding:0 160px 0 12px;position:relative}
+.wrap>.win{position:relative;z-index:1}
+.stats{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.stats div{flex:1 1 120px;padding:4px 8px}
+.stats small{display:block;color:#444;font-size:12px}
+.stats b{font:700 20px var(--mono)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:6px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:2px groove #fff;margin:6px 0 0;padding:8px}
+legend{padding:0 4px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;padding:6px 8px 0}
+.head h1{font:700 26px var(--mono);margin:0}
+.head .price{font-size:26px;font-weight:700}
+.blurb{margin:0;padding:0 8px 6px;font-style:italic}
+#cw{height:clamp(240px,42vh,400px);margin:0 8px}
+#ew{height:130px;padding:4px 8px}
+canvas{display:block;width:100%;height:100%}
+.hold{display:flex;flex-wrap:wrap;gap:4px 20px;font-family:var(--mono);margin-bottom:8px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.amt{display:flex;align-items:center;gap:2px}
+.amt b{font:700 16px var(--mono);width:64px;text-align:center;padding:5px 0}
+.amt button{width:32px;padding:0}
+.note{font-size:12px;color:#333;margin:8px 0 0}
+
+/* stock board */
+.stock{border-bottom:1px dotted #999}
+.stock .top{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 8px;align-items:center;padding:5px 6px;cursor:pointer}
+.stock.on .top{background:var(--navy);color:#fff;cursor:default}
+.stock.on .top .up,.stock.on .top .down{color:#fff}
+.stock .sym{font:700 15px var(--mono)}
+.stock .r{text-align:right;font-family:var(--mono)}
+.stock small{font-size:12px}
+.stack{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:34px;padding:4px 6px 6px;background:repeating-linear-gradient(45deg,#fff 0 6px,#f3f3f3 6px 12px)}
+.stack.paused .chip{opacity:.55}
+.stack em{font-size:12px;color:#666}
+.drop{outline:2px dashed var(--navy);outline-offset:-2px;background:#e8e8ff}
+.chip{display:inline-flex;align-items:center;gap:4px;font:700 12px var(--mono);background:var(--paper);border:1px solid #000;box-shadow:2px 2px 0 #000;padding:3px 7px;cursor:grab;user-select:none}
+.chip i{font-style:normal;color:#666}
+.chip.sel{background:#ffff80}
+.chip.dragging{opacity:.4}
+/* inventory: cards tucked behind the window's right edge */
+#inv{position:absolute;top:96px;right:0;width:196px;display:flex;flex-direction:column;gap:10px;padding:8px 0 30px;min-height:200px}
+#inv.drop{outline:none;background:none}
+#inv.drop::after{content:"";position:absolute;inset:0 0 0 30px;border:2px dashed var(--navy)}
+.icard{display:grid;width:186px;padding:0 0 6px 40px;gap:2px;cursor:grab;background:var(--paper);border:1px solid #000;box-shadow:3px 3px 0 #000;font:13px var(--ui);transition:transform .12s}
+.icard b{background:var(--navy);color:#fff;font:700 13px var(--mono);padding:3px 6px;margin-right:-1px}
+.icard svg{width:120px;height:30px}
+.icard:nth-child(odd){transform:rotate(-1.5deg)}
+.icard:nth-child(even){transform:rotate(1deg)}
+.icard:hover{transform:translateX(12px)}
+.icard.sel{transform:translateX(20px);background:#ffff80}
+.ghost{width:186px;height:74px;margin-left:0;border:2px dashed #999;padding:8px 8px 8px 40px;font-size:12px;color:#666;background:#fff}
+@media(max-width:1100px){
+  .wrap{padding:0 12px 120px}
+  #inv{top:auto;bottom:0;left:24px;right:24px;width:auto;height:150px;min-height:0;flex-direction:row;flex-wrap:wrap;align-items:flex-start;padding:0}
+  .icard{padding:40px 0 6px;width:160px}
+  .ghost{padding:44px 8px 8px;width:160px;height:110px}
+  .icard b{margin:0}
+  .icard:hover{transform:translateY(12px)}
+  .icard.sel{transform:translateY(20px)}
+}
+@media(prefers-reduced-motion:reduce){.icard{transition:none}}
+svg.spark{width:64px;height:18px;vertical-align:middle}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--silver);text-align:left;font-weight:400;border:1px solid;border-color:#fff #000 #000 #fff;padding:2px 6px}
+td{padding:3px 6px;border-bottom:1px dotted #999;vertical-align:top}
+.n{text-align:right}
+td.n{font-family:var(--mono)}
+.list{max-height:200px;overflow:auto}
+.status{display:flex;gap:4px;margin-top:4px;font-size:12px}
+.status span{flex:1;padding:2px 6px;border:1px solid;border-color:var(--dark) #fff #fff var(--dark)}
+
+/* dialogs */
+.pop{position:fixed;z-index:5;width:190px;pointer-events:none}  /* info only: clicks pass through */
+@media(max-width:1100px){.pop{width:280px}}
+.pop .body{padding:8px;background:var(--paper);border:1px solid var(--dark);margin-top:3px}
+.pop .body p{margin:6px 0 0;font-size:13px}
+.pop svg{width:150px;height:44px}
+.stockpop{width:250px}
+.stockpop table{font-size:12px;margin-top:6px}
+.stockpop td{padding:2px 4px}
+.over{position:fixed;inset:0;z-index:10;background:rgba(0,128,128,.55);display:grid;place-items:center;padding:12px;overflow:auto}
+.over[hidden]{display:none}
+.dlg{max-width:760px;width:100%}
+.dlg .body{padding:12px}
+.dlg p{margin:0 0 10px}
+.hand{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:8px 0}
+.card{all:unset;box-sizing:border-box;cursor:pointer;background:var(--paper);border:1px solid #000;box-shadow:4px 4px 0 #000;padding:0 0 10px;display:grid;gap:6px;align-content:start}
+.card:focus-visible{outline:2px dotted #000;outline-offset:3px}
+.card:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 #000}
+.card .ttl{background:var(--navy);color:#fff;font:700 15px var(--mono);padding:4px 8px}
+.card svg{margin:4px 8px 0;width:120px;height:44px}
+.card span{padding:0 8px;font-size:13px}
+.card hr{border:0;border-top:1px dashed #999;margin:0 8px}
+.big{font:700 40px var(--mono)}
+.row{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="win">
+    <div class="bar"><span>CANDLE RUN · Market #<span id="seed"></span></span></div>
+    <div class="stats">
+      <div class="inset"><small>Turn</small><b id="turn"></b><small id="nextc"></small></div>
+      <div class="inset"><small>Cash</small><b id="cash"></b></div>
+      <div class="inset"><small>Net worth</small><b id="worth"></b></div>
+    </div>
+
+    <main>
+      <section class="inset">
+        <div class="head"><h1 id="sname"></h1><span class="price" id="sprice"></span></div>
+        <p class="blurb" id="sblurb"></p>
+        <div id="cw"><canvas id="chart"></canvas></div>
+        <fieldset style="margin:8px;background:var(--silver)">
+          <legend>Order entry</legend>
+          <div class="hold" id="hold"></div>
+          <div class="acts">
+            <div class="amt"><button id="less" aria-label="Less">−</button><b id="amt"></b><button id="more" aria-label="More">+</button></div>
+            <button id="buy"><b>B</b>uy</button><button id="sell"><b>S</b>ell</button><button id="all">Sell <b>a</b>ll</button><button id="hold1">Hold <span class="mono">[Space]</span></button>
+          </div>
+          <p class="note">One action per turn. Orders fill at the next turn's open, not the price you see now. Keys: B buy, S sell, A sell all, Space hold, − and + change amount, 1 to 5 look at a stock.</p>
+        </fieldset>
+      </section>
+
+      <section>
+        <fieldset class="win" style="margin:0">
+          <legend>Your stocks</legend>
+          <div class="inset" id="board"></div>
+          <p class="note">Click a stock to look at it, as often as you like. Your one action each turn is on the stock you're looking at. Cards run top to bottom, and sit out on the stock you act on.</p>
+          <p class="note">Click any card to see what it does. Drag it onto a stock's card row, or click it and then click where it should go. Move or reorder cards any time.</p>
+        </fieldset>
+        <fieldset class="win" style="margin:6px 0 0">
+          <legend>Trade blotter</legend>
+          <div class="inset list"><table>
+            <thead><tr><th>Turn</th><th>Sym</th><th>Side</th><th class="n">$</th><th class="n">Fill</th><th>By</th></tr></thead>
+            <tbody id="log"></tbody>
+          </table></div>
+        </fieldset>
+      </section>
+    </main>
+    <fieldset class="win" style="margin:6px 0 0">
+      <legend>Net worth</legend>
+      <div class="inset" id="ew"><canvas id="eq"></canvas></div>
+    </fieldset>
+    <div class="status"><span id="msg">Ready</span><span id="msg2" style="flex:0 1 auto"></span></div>
+  </div>
+  <div id="inv" aria-label="Card inventory"></div>
+</div>
+<div class="tape" aria-hidden="true"><div id="tape"></div></div>
+
+<div class="over" id="cardov" hidden><div class="win dlg">
+  <div class="bar"><span>You earned a card</span></div>
+  <div class="body">
+    <p>Pick one for your inventory. You can put it on any stock, stack it with others and move it whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
+    <div class="hand" id="hand"></div>
+  </div>
+</div></div>
+
+<div class="over" id="endov" hidden><div class="win dlg">
+  <div class="bar"><span>Market closed</span></div>
+  <div class="body">
+    <p>Everything was sold at the final close.</p>
+    <div class="big" id="final"></div>
+    <div class="inset" style="margin:10px 0"><table>
+      <thead><tr><th>Sym</th><th>Type</th><th>Cards at the end</th><th class="n">Profit</th></tr></thead>
+      <tbody id="report"></tbody>
+    </table></div>
+    <p id="bench"></p>
+    <div class="row"><button id="again">Replay this market</button><button id="fresh"><b>N</b>ew market</button></div>
+  </div>
+</div></div>
+
+<div class="win pop" id="cardpop" hidden role="dialog" aria-live="polite"><div class="bar"><span id="popt"></span></div><div class="body" id="popb"></div></div>
+
+<div class="win pop stockpop" id="stockpop" hidden role="tooltip"><div class="bar"><span id="spt"></span></div><div class="body" id="spb"></div></div>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = Engine;
+const $ = id => document.getElementById(id);
+const usd = x => (x < 0 ? "-$" : "$") + Math.abs(x).toFixed(2);
+const pct = x => (x >= 0 ? "+" : "-") + Math.abs(x * 100).toFixed(1) + "%";
+const cls = x => x >= 0 ? "up" : "down";
+const signed = x => (x >= 0 ? "+" : "-") + "$" + Math.abs(x).toFixed(2);
+const boughtIn = i => s.log.filter(l => l.stock === i && l.dollars > 0).reduce((a, l) => a + l.dollars, 0);
+const arrow = x => x >= 0 ? "▲" : "▼";
+const cid = c => c.id ?? c;
+
+// tiny line drawings for each card
+const ART = {
+  trend: "M2 36 C30 34 40 8 70 10 S100 30 118 34|M2 30 C30 30 50 18 70 18 S100 22 118 26",
+  quick: "M2 34 L20 14 L38 30 L56 8 L74 28 L92 10 L118 22",
+  net:   "M2 24 L30 18 L58 26 L80 14 L100 8|M0 6 H120|M0 38 H120",
+  trail: "M2 34 L30 22 L58 10 L76 16 L100 30|M58 16 H120",
+  dip:   "M2 10 L40 12 L60 34 L80 26 L118 8|M60 40 V30",
+};
+const art = id => `<svg viewBox="0 0 120 44">${ART[id].split("|").map((d, i) =>
+  `<path d="${d}" fill="none" stroke="${i ? (id === "trend" ? "#c00000" : "#000080") : "#000"}" stroke-width="${i ? 1.5 : 2}" ${i && id !== "trend" ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}</svg>`;
+
+let s, m, amt = 10, sel = null;   // sel: a card picked up by clicking, { at, k }
+
+function start(seed) { s = E.newGame(seed); m = E.market(seed); amt = 10; sel = null; $("msg").textContent = `Market open. Your first stock is ${m[0].name} (${m[0].arch}).`; render(); }
+const fresh = () => start(Math.floor(Math.random() * 1e6));
+
+function act(order) {
+  if (s.phase !== "trade") return;
+  const w = s.viewed, p = s.pos[w];
+  if (order?.sell && !p.sh) return;
+  if (order?.buy && s.cash < E.UNIT - 1e-9) return;
+  const before = s.log.length, had = s.unlocked.length;
+  E.act(m, s, order);
+  const mine = s.log.slice(before).find(l => l.who === "you");
+  const cards = s.log.slice(before).filter(l => l.who !== "you" && l.who !== "market close").length;
+  $("msg").textContent = (mine
+    ? `${mine.dollars > 0 ? "Bought" : "Sold"} ${usd(Math.abs(mine.dollars))} of ${m[w].name} at the open, ${usd(mine.price)}.`
+    : "Held.") + (cards ? ` Your cards made ${cards} trade${cards > 1 ? "s" : ""}.` : "") + arrived(had);
+  render();
+}
+
+// a stock you didn't choose has just joined your board
+const arrived = had => {
+  if (s.unlocked.length === had) return "";
+  const q = m[s.unlocked.at(-1)];
+  return ` New stock: ${q.name} (${q.arch}). You're looking at it now.`;
+};
+
+function switchTo(i) {
+  if (E.view(s, i)) { $("msg").textContent = `Looking at ${m[i].name}.${s.pos[i].cards.length ? " Its cards sit out any turn you end while looking at it." : ""}`; render(); }
+}
+
+function moveCard(to) {
+  if (!sel) return;
+  E.move(m, s, sel, to); sel = null; render();
+}
+
+const spark = (closes, trades = []) => {
+  if (closes.length < 2) return "";
+  const lo = Math.min(...closes), hi = Math.max(...closes);
+  const X = x => (2 + x / (closes.length - 1) * 60).toFixed(1), Y = v => (16 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1) * 14).toFixed(1);
+  const pts = closes.map((v, x) => `${X(x)},${Y(v)}`).join(" ");
+  const dots = trades.map(l => `<circle cx="${X(l.turn)}" cy="${Y(l.price)}" r="2.2" fill="${l.dollars > 0 ? "#007a00" : "#c00000"}" stroke="#fff" stroke-width=".6"/>`).join("");
+  return `<svg class="spark" viewBox="0 0 64 18"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="1"/>${dots}</svg>`;
+};
+const chip = (id, at, k) => at === "inv"
+  ? `<span class="chip icard ${sel && sel.at === "inv" && sel.k === k ? "sel" : ""}" draggable="true" tabindex="0" data-at="inv" data-k="${k}" title="${E.CARDS[id].text}"><b>${E.CARDS[id].name}</b>${art(id)}</span>`
+  : `<span class="chip ${sel && sel.at === at && sel.k === k ? "sel" : ""}" draggable="true" tabindex="0" data-at="${at}" data-k="${k}" title="${E.CARDS[id].text}">${at === "inv" ? "" : `<i>${k + 1}</i>`}${E.CARDS[id].name}</span>`;
+
+function render() {
+  const t = s.turn, w = s.viewed, nw = E.worth(m, s);
+  $("seed").textContent = s.seed;
+  $("turn").textContent = `${t}/${E.TURNS}`;
+  $("cash").textContent = usd(s.cash);
+  $("worth").innerHTML = `${usd(nw)} <span class="${cls(nw - E.START_CASH)}" style="font-size:14px">${pct(nw / E.START_CASH - 1)}</span>`;
+  const nc = E.CARD_EVERY - t % E.CARD_EVERY;
+  $("nextc").textContent = s.phase === "over" || t + nc > E.TURNS ? "No more cards" : `Next card in ${nc} turn${nc > 1 ? "s" : ""}`;
+  $("msg2").textContent = `Market #${s.seed}`;
+
+  $("tape").innerHTML = s.unlocked.map(i => {
+    const st = m[i], c = st.candles[t].c, p = t ? st.candles[t - 1].c : st.candles[0].o;
+    return `<span>${st.name} ${c.toFixed(2)} <span class="${cls(c - p)}">${arrow(c - p)} ${Math.abs(c - p).toFixed(2)}</span></span>`;
+  }).join("");
+
+  // the stock you're looking at
+  const shown = w ?? 0, st = m[shown], px = st.candles[t].c, p = s.pos[shown];
+  $("sname").textContent = w === null ? "" : st.name;
+  $("sprice").textContent = w === null ? "" : usd(px);
+  $("sblurb").textContent = w === null ? "" : `${st.arch}. ${E.ARCHETYPES[st.arch].blurb}`;
+  const val = p.sh * px, pl = val - p.cost;
+  $("hold").innerHTML = w === null ? "" : p.sh
+    ? `<span>Holding ${usd(val)}</span><span>Paid ${usd(p.cost)}</span><span>P/L <b class="${cls(pl)}">${usd(pl)} (${pct(pl / p.cost)})</b></span>`
+    : `<span>No position in ${st.name}.</span>`;
+  $("amt").textContent = "$" + amt;
+  const trading = s.phase === "trade";
+  $("buy").disabled = !trading || s.cash < E.UNIT - 1e-9;
+  $("sell").disabled = $("all").disabled = !trading || !p.sh;
+  $("hold1").disabled = !trading;
+
+  $("board").innerHTML = s.unlocked.map((i, n) => {
+    const q = m[i], qp = s.pos[i], on = i === w, value = qp.sh * q.candles[t].c;
+    const closes = q.candles.slice(0, t + 1).map(k => k.c), pl = E.profit(m, s, i), bought = boughtIn(i);
+    return `<div class="stock ${on ? "on" : ""}">
+      <div class="top" data-view="${i}" tabindex="${on ? -1 : 0}">
+        <span><span class="sym">${n + 1}. ${q.name}</span><br><small>${q.arch}</small></span>
+        <span>${spark(closes, s.log.filter(l => l.stock === i && l.turn <= t))}</span>
+        <span class="r">${bought ? `${qp.sh ? `<b>${usd(value)}</b> in it` : "Sold out"}<br><small class="${cls(pl)}">${signed(pl)} (${pct(pl / bought)})</small>` : "<small>No money in it</small>"}</span>
+      </div>
+      <div class="stack ${on ? "paused" : ""}" data-drop="${i}">
+        ${qp.cards.map((cd, k) => chip(cid(cd), i, k)).join("") || `<em>${sel ? "Click to place the card here" : "No cards"}</em>`}
+        ${on && qp.cards.length ? "<em>sit out if you act on this stock</em>" : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  $("inv").innerHTML = s.inv.map((id, k) => chip(id, "inv", k)).join("") || `<div class="ghost">Your cards go here. You earn one every ${E.CARD_EVERY} turns.</div>`;
+  const selId = sel && cid(sel.at === "inv" ? s.inv[sel.k] : s.pos[sel.at].cards[sel.k]);
+  $("cardpop").hidden = !selId;
+  if (selId) {
+    $("popt").textContent = E.CARDS[selId].name;
+    $("popb").innerHTML = `${art(selId)}<p>${E.CARDS[selId].text}</p><p class="note">${sel.at === "inv"
+      ? "In your inventory. Click a stock's card row to put it there."
+      : `Card ${sel.k + 1} on ${m[sel.at].name}${sel.at === s.viewed ? ", which sits out if you act on this stock" : ""}. Click another card row to move it, or the inventory to take it back.`} Esc or click the card again to close.</p>`;
+    requestAnimationFrame(placePop);
+  }
+
+  $("log").innerHTML = s.log.slice().reverse().map(l =>
+    `<tr><td class="mono">${l.turn}</td><td class="mono">${m[l.stock].name}</td><td class="${l.dollars > 0 ? "up" : "down"}">${l.dollars > 0 ? "BUY" : "SELL"}</td>
+     <td class="n">${Math.abs(l.dollars).toFixed(2)}</td><td class="n">${l.price.toFixed(2)}</td><td>${l.who}</td></tr>`
+  ).join("") || `<tr><td colspan="6">No trades yet.</td></tr>`;
+
+  // dialogs
+  $("cardov").hidden = s.phase !== "card";
+  if (s.phase === "card") {
+    $("hand").innerHTML = s.hand.map(id =>
+      `<button class="card" data-c="${id}"><div class="ttl">${E.CARDS[id].name}</div>${art(id)}<hr><span>${E.CARDS[id].text}</span></button>`).join("");
+  }
+  $("endov").hidden = s.phase !== "over";
+  if (s.phase === "over") {
+    $("final").innerHTML = `${usd(s.cash)} <span class="${cls(s.cash - E.START_CASH)}" style="font-size:24px">${pct(s.cash / E.START_CASH - 1)}</span>`;
+    $("report").innerHTML = s.unlocked.map(i => {
+      const profit = -s.log.filter(l => l.stock === i).reduce((a, l) => a + l.dollars, 0);
+      return `<tr><td class="mono">${m[i].name}</td><td>${m[i].arch}</td><td>${s.pos[i].cards.map(c => E.CARDS[cid(c)].name).join(", ") || "-"}</td><td class="n ${cls(profit)}">${usd(profit)}</td></tr>`;
+    }).join("");
+    const first = s.unlocked[0];
+    const hold = E.START_CASH * m[first].candles.at(-1).c / m[first].candles[1].o;
+    $("bench").textContent = `For comparison: putting all $100 into ${m[first].name} on turn 0 and never touching it would have ended at ${usd(hold)}.`;
+  }
+  draw(shown);
+  drawEq();
+  stockPop();
+}
+
+// net worth over the whole market: green above your starting $100, red below
+function drawEq() {
+  const cv = $("eq"), box = $("ew"), dpr = devicePixelRatio || 1, W = box.clientWidth - 16, H = box.clientHeight - 8;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  const eq = s.equity, padR = 56, padB = 16, base = E.START_CASH;
+  let lo = Math.min(base, ...eq), hi = Math.max(base, ...eq);
+  const pad = (hi - lo) * 0.15 || base * 0.02; lo -= pad; hi += pad;
+  const X = k => k / E.TURNS * (W - padR), Y = v => 4 + (hi - v) / (hi - lo) * (H - padB - 8);
+  g.font = "12px 'Courier Prime', 'Courier New', monospace";
+  // axes and the $100 line
+  g.strokeStyle = "#000"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, H - padB + .5); g.lineTo(W - padR, H - padB + .5); g.lineTo(W - padR, 0); g.stroke();
+  g.fillStyle = "#000";
+  for (let k = 0; k <= E.TURNS; k += 5) g.fillText(String(k), Math.min(X(k), W - padR - 14) - (k ? 4 : 0), H - 2);
+  g.setLineDash([4, 3]); g.strokeStyle = "#888"; g.beginPath(); g.moveTo(0, Y(base)); g.lineTo(W - padR, Y(base)); g.stroke(); g.setLineDash([]);
+  if (Math.abs(Y(eq.at(-1)) - Y(base)) >= 14) g.fillText("$" + base, W - padR + 6, Y(base) + 4);  // skip when it would sit on the current value
+  if (eq.length < 2) { g.fillStyle = "#000"; g.beginPath(); g.arc(X(0), Y(eq[0]), 3, 0, 7); g.fill(); return; }
+  // shade gains and losses against the starting line
+  const path = () => { g.beginPath(); g.moveTo(X(0), Y(base)); eq.forEach((v, k) => g.lineTo(X(k), Y(v))); g.lineTo(X(eq.length - 1), Y(base)); g.closePath(); };
+  for (const [above, colour] of [[true, "rgba(0,122,0,.18)"], [false, "rgba(192,0,0,.18)"]]) {
+    g.save(); g.beginPath(); above ? g.rect(0, 0, W, Y(base)) : g.rect(0, Y(base), W, H); g.clip(); path(); g.fillStyle = colour; g.fill(); g.restore();
+  }
+  g.strokeStyle = "#000"; g.lineWidth = 2; g.beginPath(); eq.forEach((v, k) => k ? g.lineTo(X(k), Y(v)) : g.moveTo(X(k), Y(v))); g.stroke();
+  const last = eq.at(-1);
+  g.fillStyle = last >= base ? "#007a00" : "#c00000";
+  g.beginPath(); g.arc(X(eq.length - 1), Y(last), 3.5, 0, 7); g.fill();
+  g.font = "700 12px 'Courier Prime', 'Courier New', monospace";
+  g.fillText(usd(last), W - padR + 6, Math.min(Math.max(Y(last) + 4, 12), H - padB));
+}
+
+function draw(i) {
+  const cv = $("chart"), box = $("cw"), dpr = devicePixelRatio || 1, W = box.clientWidth, H = box.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.scale(dpr, dpr);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  if (!s.unlocked.length) return;
+  const st = m[i], vis = st.candles.slice(0, s.turn + 1);
+  // zoomed in at the start: the chart widens as turns fill it, until the whole market fits
+  const N = Math.min(E.TURNS + 1, Math.max(6, Math.ceil(vis.length * 1.4)));
+  const padR = 56, padB = 18, cw = (W - padR) / N;
+  let lo = Math.min(...vis.map(c => c.l)), hi = Math.max(...vis.map(c => c.h));
+  const pad = (hi - lo) * 0.15 || hi * 0.02; lo -= pad; hi += pad;
+  const y = v => 6 + (hi - v) / (hi - lo) * (H - padB - 12);
+  const X = k => k * cw + cw / 2;
+  g.font = "12px 'Courier Prime', 'Courier New', monospace";
+
+  // dotted grid + axes
+  g.setLineDash([1, 3]); g.strokeStyle = "#888"; g.fillStyle = "#000"; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4, yy = Math.round(y(v)) + .5;
+    g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke();
+    g.fillText(v.toFixed(2), W - padR + 6, yy + 4);
+  }
+  const every = N <= 12 ? 1 : 5;
+  for (let k = 0; k < N; k += every) {
+    const xx = Math.round(X(k)) + .5;
+    g.beginPath(); g.moveTo(xx, 0); g.lineTo(xx, H - padB); g.stroke();
+    g.fillText(String(k), xx - 4, H - 4);
+  }
+  g.setLineDash([]);
+  g.strokeStyle = "#000"; g.beginPath(); g.moveTo(0, H - padB + .5); g.lineTo(W - padR, H - padB + .5); g.lineTo(W - padR, 0); g.stroke();
+
+  // candles: hollow green up, solid red down, black wicks
+  vis.forEach((c, k) => {
+    const x = X(k), up = c.c >= c.o, top = y(Math.max(c.o, c.c)), bh = Math.max(1, Math.abs(y(c.o) - y(c.c))), bw = Math.max(2, Math.min(cw * 0.7, 46));
+    g.strokeStyle = "#000"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y(c.h)); g.lineTo(x, y(c.l)); g.stroke();
+    g.fillStyle = up ? "#fff" : "#c00000"; g.fillRect(x - bw / 2, top, bw, bh);
+    g.strokeStyle = up ? "#007a00" : "#c00000"; g.lineWidth = vis.length < 10 ? 2 : 1;
+    g.strokeRect(x - bw / 2 + .5, top + .5, bw - 1, Math.max(0, bh - 1));
+  });
+  // your average price
+  const p = s.pos[i];
+  if (p.sh) {
+    const yy = y(p.cost / p.sh);
+    g.setLineDash([6, 4]); g.strokeStyle = "#000080"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#000080"; g.fillText("your avg " + (p.cost / p.sh).toFixed(2), 4, yy - 4);
+  }
+  // trades: ▲ under the candle for a buy, ▼ over it for a sell, with the amount.
+  // Solid = you, hollow = a card. A short tick on the candle marks the price it filled at (that turn's open).
+  const trades = s.log.filter(l => l.stock === i), stackB = {}, stackS = {};
+  const bw = Math.max(2, Math.min(cw * 0.7, 46));
+  trades.forEach(l => {
+    const c = st.candles[l.turn], x = X(l.turn), buy = l.dollars > 0, mine = l.who === "you";
+    const col = buy ? "#007a00" : "#c00000", n = buy ? (stackB[l.turn] = (stackB[l.turn] ?? -1) + 1) : (stackS[l.turn] = (stackS[l.turn] ?? -1) + 1);
+    g.strokeStyle = "#000"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x - bw / 2 - 4, y(l.price)); g.lineTo(x + bw / 2 + 4, y(l.price)); g.stroke();
+    const tip = buy ? Math.min(y(c.l) + 6 + n * 26, H - padB - 24) : Math.max(y(c.h) - 6 - n * 26, 24), d = buy ? 1 : -1;
+    g.beginPath(); g.moveTo(x, tip); g.lineTo(x - 7, tip + d * 11); g.lineTo(x + 7, tip + d * 11); g.closePath();
+    g.fillStyle = mine ? col : "#fff"; g.fill(); g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = col; g.font = "700 11px 'Courier Prime', 'Courier New', monospace"; g.textAlign = "center";
+    g.fillText("$" + Math.round(Math.abs(l.dollars)), x, buy ? tip + 22 : tip - 14);
+    g.textAlign = "left";
+  });
+  if (trades.length) {
+    g.font = "12px 'Courier Prime', 'Courier New', monospace"; g.fillStyle = "#000";
+    const key = "▲ bought  ▼ sold   solid = you, hollow = a card";
+    g.fillStyle = "rgba(255,255,255,.85)"; g.fillRect(4, 2, g.measureText(key).width + 8, 16);
+    g.fillStyle = "#000"; g.fillText(key, 8, 14);
+  }
+}
+
+// order buttons and keys
+$("buy").onclick = () => act({ buy: amt });
+$("sell").onclick = () => act({ sell: amt });
+$("all").onclick = () => act({ sell: Infinity });
+$("hold1").onclick = () => act(null);
+$("less").onclick = () => { amt = Math.max(E.UNIT, amt - E.UNIT); render(); };
+$("more").onclick = () => { amt += E.UNIT; render(); };
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "escape" && sel) { sel = null; return render(); }
+  if (s.phase === "over" && k === "n") return fresh();
+  if (s.phase !== "trade") return;
+  if (k === "b") $("buy").click();
+  else if (k === "s") $("sell").click();
+  else if (k === "a") $("all").click();
+  else if (k === " " && !e.target.closest(".chip")) { e.preventDefault(); act(null); }
+  else if (k === "-") $("less").click();
+  else if (k === "=" || k === "+") $("more").click();
+  else if (k >= "1" && k <= "5" && s.unlocked[+k - 1] !== undefined) switchTo(s.unlocked[+k - 1]);
+});
+
+// dialogs
+$("hand").onclick = e => {
+  const b = e.target.closest("[data-c]"); if (!b) return;
+  const had = s.unlocked.length;
+  E.choose(s, b.dataset.c);
+  $("msg").textContent = `${E.CARDS[b.dataset.c].name} added to your inventory.` + arrived(had);
+  render();
+};
+$("again").onclick = () => start(s.seed);
+$("fresh").onclick = fresh;
+
+// cards: click to pick up, click to put down; or drag and drop
+const where = el => { const at = el.dataset.at ?? el.dataset.drop; return at === "inv" || at === undefined ? "inv" : +at; };
+const target = e => {
+  const c = e.target.closest(".chip"), zone = e.target.closest("[data-drop], #inv");
+  if (!zone) return null;
+  return c && zone.contains(c) ? { at: where(c), k: +c.dataset.k } : { at: where(zone) };
+};
+document.addEventListener("click", e => {
+  const c = e.target.closest(".chip"), v = e.target.closest("[data-view]");
+  if (v) return switchTo(+v.dataset.view);
+  if (c && !sel) { sel = { at: where(c), k: +c.dataset.k }; return render(); }
+  if (c && sel && sel.at === where(c) && sel.k === +c.dataset.k) { sel = null; return render(); }
+  const to = target(e);
+  if (sel && to) moveCard(to);
+  else if (sel && !e.target.closest("button")) { sel = null; render(); }
+});
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".chip, [data-view]")) { e.preventDefault(); e.target.click(); } });
+document.addEventListener("dragstart", e => {
+  const c = e.target.closest?.(".chip"); if (!c) return;
+  sel = { at: where(c), k: +c.dataset.k };
+  e.dataTransfer.setData("text/plain", ""); e.dataTransfer.effectAllowed = "move";
+  requestAnimationFrame(() => c.classList.add("dragging"));
+});
+document.addEventListener("dragover", e => {
+  const zone = e.target.closest("[data-drop], #inv");
+  document.querySelectorAll(".drop").forEach(z => z !== zone && z.classList.remove("drop"));
+  if (zone && sel) { e.preventDefault(); zone.classList.add("drop"); }
+});
+document.addEventListener("drop", e => { e.preventDefault(); const to = target(e); if (to) moveCard(to); });
+document.addEventListener("dragend", () => { sel = null; render(); });
+
+// hovering a stock shows its full stats
+let hov = null;
+function stockPop() {
+  const pop = $("stockpop");
+  pop.hidden = hov === null || s.phase === "over";
+  if (pop.hidden) return;
+  const i = hov, q = m[i], t = s.turn, c = q.candles[t].c, c0 = q.candles[0].c, prev = t ? q.candles[t - 1].c : q.candles[0].o, p = s.pos[i];
+  const closes = q.candles.slice(0, t + 1).map(k => k.c), pl = E.profit(m, s, i);
+  const row = (k, v) => `<tr><td>${k}</td><td class="n">${v}</td></tr>`;
+  $("spt").textContent = `${q.name} · ${q.arch}`;
+  $("spb").innerHTML = `<p>${E.ARCHETYPES[q.arch].blurb}</p><table>
+    ${row("Price now", usd(c))}
+    ${row("This turn", `<span class="${cls(c - prev)}">${pct(c / prev - 1)}</span>`)}
+    ${row("Since turn 0", `<span class="${cls(c - c0)}">${pct(c / c0 - 1)}</span>`)}
+    ${row("High / low", `${Math.max(...closes).toFixed(2)} / ${Math.min(...closes).toFixed(2)}`)}
+    ${row("Your money in it", usd(p.sh * c))}
+    ${p.sh ? row("Your average price", usd(p.cost / p.sh)) : ""}
+    ${row("Bought in total", usd(boughtIn(i)))}
+    ${row("Profit / loss", `<span class="${cls(pl)}">${signed(pl)}</span>`)}
+    ${row("Cards", p.cards.length ? p.cards.map(cd => E.CARDS[cid(cd)].name).join(", ") : "None")}
+  </table>${i === s.viewed ? `<p class="note">You're looking at it: your action this turn is on ${q.name}, and its cards sit out.</p>` : ""}`;
+  const r = document.querySelector(`[data-view="${i}"]`).getBoundingClientRect(), wdt = pop.offsetWidth, hgt = pop.offsetHeight;
+  let left = r.left - wdt - 8, top = r.top;
+  if (left < 8) { left = Math.max(8, r.left); top = r.bottom + 4; }
+  pop.style.left = left + "px"; pop.style.top = Math.max(8, Math.min(top, innerHeight - hgt - 8)) + "px";
+}
+$("board").addEventListener("mouseover", e => { const v = e.target.closest("[data-view]"); const i = v ? +v.dataset.view : null; if (i !== hov) { hov = i; stockPop(); } });
+$("board").addEventListener("mouseleave", () => { hov = null; stockPop(); });
+$("board").addEventListener("focusin", e => { const v = e.target.closest("[data-view]"); if (v) { hov = +v.dataset.view; stockPop(); } });
+$("board").addEventListener("focusout", () => { hov = null; stockPop(); });
+
+// keep the card info window next to the card it describes
+function placePop() {
+  // wide: in the empty space under the inventory cards; narrow: just above them
+  const pop = $("cardpop");
+  if (pop.hidden) return;
+  const inv = $("inv").getBoundingClientRect(), win = document.querySelector(".wrap > .win").getBoundingClientRect(), h = pop.offsetHeight;
+  const wide = inv.left > win.left + 100;
+  const left = wide ? win.right + 6 : inv.left;
+  const top = wide ? Math.max(inv.top + 8, inv.bottom - 20) : inv.top - h - 8;
+  pop.style.left = left + "px"; pop.style.top = Math.max(8, Math.min(top, innerHeight - h - 8)) + "px";
+}
+addEventListener("scroll", placePop, { passive: true });
+addEventListener("resize", placePop);
+const ro = new ResizeObserver(() => s && (draw(s.viewed ?? 0), drawEq())); ro.observe($("cw")); ro.observe($("ew"));
+fresh();
+}
+</script>
+</body>
+</html>
