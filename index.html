@@ -68,7 +68,9 @@ canvas{display:block;width:100%;height:100%}
 .chip{display:inline-flex;align-items:center;gap:4px;font:700 12px var(--mono);background:var(--paper);border:1px solid #000;box-shadow:2px 2px 0 #000;padding:3px 7px;cursor:grab;user-select:none}
 .chip i{font-style:normal;color:#666}
 .chip.sel{background:#ffff80}
-.chip.dragging{opacity:.4}
+.chip.dragging{opacity:.35}
+.chip{touch-action:none}
+.ghostcard{position:fixed;z-index:20;pointer-events:none;transform:rotate(-3deg);box-shadow:6px 6px 0 rgba(0,0,0,.6);opacity:.95}
 /* inventory: cards tucked behind the window's right edge */
 #inv{position:absolute;top:96px;right:0;width:196px;display:flex;flex-direction:column;gap:10px;padding:8px 0 30px;min-height:200px}
 #inv.drop{outline:none;background:none}
@@ -276,8 +278,8 @@ const spark = (closes, trades = []) => {
   return `<svg class="spark" viewBox="0 0 64 18"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-opacity=".7" stroke-width="1"/>${dots}</svg>`;
 };
 const chip = (id, at, k) => at === "inv"
-  ? `<span class="chip icard ${sel && sel.at === "inv" && sel.k === k ? "sel" : ""}" draggable="true" tabindex="0" data-at="inv" data-k="${k}" title="${E.CARDS[id].text}"><b>${E.CARDS[id].name}</b>${art(id)}</span>`
-  : `<span class="chip ${sel && sel.at === at && sel.k === k ? "sel" : ""}" draggable="true" tabindex="0" data-at="${at}" data-k="${k}" title="${E.CARDS[id].text}">${at === "inv" ? "" : `<i>${k + 1}</i>`}${E.CARDS[id].name}</span>`;
+  ? `<span class="chip icard ${sel && sel.at === "inv" && sel.k === k ? "sel" : ""}" tabindex="0" data-at="inv" data-k="${k}" title="${E.CARDS[id].text}"><b>${E.CARDS[id].name}</b>${art(id)}</span>`
+  : `<span class="chip ${sel && sel.at === at && sel.k === k ? "sel" : ""}" tabindex="0" data-at="${at}" data-k="${k}" title="${E.CARDS[id].text}">${at === "inv" ? "" : `<i>${k + 1}</i>`}${E.CARDS[id].name}</span>`;
 
 function render() {
   const t = s.turn, w = s.viewed, nw = E.worth(m, s);
@@ -499,36 +501,74 @@ $("hand").onclick = e => {
 $("again").onclick = () => start(s.seed);
 $("fresh").onclick = fresh;
 
-// cards: click to pick up, click to put down; or drag and drop
+// cards: click to pick up, click to put down; or drag them.
+// Dragging uses plain pointer events (not the browser's drag-and-drop), so it behaves the same
+// in Chrome, Safari, Firefox and on touch screens, and the page scrolls if you drag near an edge.
 const where = el => { const at = el.dataset.at ?? el.dataset.drop; return at === "inv" || at === undefined ? "inv" : +at; };
-const target = e => {
-  const c = e.target.closest(".chip"), zone = e.target.closest("[data-drop], #inv");
+// where a card would land if dropped on this element: a card (insert before it), a stock (end of its stack), or the inventory
+const targetAt = el => {
+  if (!el) return null;
+  const inv = el.closest("#inv"), stock = el.closest(".stock"), zone = inv || stock?.querySelector("[data-drop]");
   if (!zone) return null;
+  const c = el.closest(".chip");
   return c && zone.contains(c) ? { at: where(c), k: +c.dataset.k } : { at: where(zone) };
 };
+const zoneEl = el => el?.closest("#inv") || el?.closest(".stock")?.querySelector("[data-drop]") || null;
+
+let drag = null, justDragged = false;
+document.addEventListener("pointerdown", e => {
+  const c = e.target.closest(".chip");
+  if (!c || e.button !== 0 || s.phase === "over") return;
+  drag = { from: { at: where(c), k: +c.dataset.k }, el: c, x: e.clientX, y: e.clientY, ghost: null };
+});
+document.addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;   // a small wobble is still a click
+    const r = drag.el.getBoundingClientRect();
+    drag.ghost = drag.el.cloneNode(true);
+    drag.ghost.classList.add("ghostcard");
+    Object.assign(drag.ghost.style, { width: r.width + "px", left: r.left + "px", top: r.top + "px" });
+    drag.dx = e.clientX - r.left; drag.dy = e.clientY - r.top;
+    document.body.append(drag.ghost);
+    drag.el.classList.add("dragging");
+    sel = null; $("cardpop").hidden = true; hov = null; stockPop();
+  }
+  e.preventDefault();
+  drag.ghost.style.left = e.clientX - drag.dx + "px"; drag.ghost.style.top = e.clientY - drag.dy + "px";
+  const zone = zoneEl(document.elementFromPoint(e.clientX, e.clientY));
+  document.querySelectorAll(".drop").forEach(z => z !== zone && z.classList.remove("drop"));
+  zone?.classList.add("drop");
+  // scroll when dragging near the top or bottom of the window
+  if (e.clientY < 50) scrollBy(0, -14); else if (e.clientY > innerHeight - 50) scrollBy(0, 14);
+});
+const endDrag = e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (!d.ghost) return;                                            // it was a click, let the click handler deal with it
+  d.ghost.remove();
+  document.querySelectorAll(".drop").forEach(z => z.classList.remove("drop"));
+  justDragged = true; setTimeout(() => justDragged = false, 0);   // swallow the click that follows a drag
+  const to = e.type === "pointerup" ? targetAt(document.elementFromPoint(e.clientX, e.clientY)) : null;
+  if (to) E.move(m, s, d.from, to);
+  sel = null; render();
+};
+document.addEventListener("pointerup", endDrag);
+document.addEventListener("pointercancel", endDrag);
+document.addEventListener("dragstart", e => { if (e.target.closest?.(".chip")) e.preventDefault(); });  // no native image drag
+
 document.addEventListener("click", e => {
+  if (justDragged) return;
   const c = e.target.closest(".chip"), v = e.target.closest("[data-view]");
+  if (sel && !c && (v || e.target.closest(".stock"))) return moveCard(targetAt(e.target));   // place the picked-up card on this stock
   if (v) return switchTo(+v.dataset.view);
   if (c && !sel) { sel = { at: where(c), k: +c.dataset.k }; return render(); }
   if (c && sel && sel.at === where(c) && sel.k === +c.dataset.k) { sel = null; return render(); }
-  const to = target(e);
+  const to = targetAt(e.target);
   if (sel && to) moveCard(to);
   else if (sel && !e.target.closest("button")) { sel = null; render(); }
 });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".chip, [data-view]")) { e.preventDefault(); e.target.click(); } });
-document.addEventListener("dragstart", e => {
-  const c = e.target.closest?.(".chip"); if (!c) return;
-  sel = { at: where(c), k: +c.dataset.k };
-  e.dataTransfer.setData("text/plain", ""); e.dataTransfer.effectAllowed = "move";
-  requestAnimationFrame(() => c.classList.add("dragging"));
-});
-document.addEventListener("dragover", e => {
-  const zone = e.target.closest("[data-drop], #inv");
-  document.querySelectorAll(".drop").forEach(z => z !== zone && z.classList.remove("drop"));
-  if (zone && sel) { e.preventDefault(); zone.classList.add("drop"); }
-});
-document.addEventListener("drop", e => { e.preventDefault(); const to = target(e); if (to) moveCard(to); });
-document.addEventListener("dragend", () => { sel = null; render(); });
 
 // hovering a stock shows its full stats
 let hov = null;
