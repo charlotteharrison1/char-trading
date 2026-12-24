@@ -42,7 +42,6 @@ legend{padding:0 4px}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;padding:6px 8px 0}
 .head h1{font:700 26px var(--mono);margin:0}
 .head .price{font-size:26px;font-weight:700}
-.blurb{margin:0;padding:0 8px 6px;font-style:italic}
 #cw{height:clamp(240px,42vh,400px);margin:0 8px}
 #ew{height:130px;padding:4px 8px}
 canvas{display:block;width:100%;height:100%}
@@ -156,7 +155,6 @@ td.n{font-family:var(--mono)}
     <main>
       <section class="inset">
         <div class="head"><h1 id="sname"></h1><span class="price" id="sprice"></span></div>
-        <p class="blurb" id="sblurb"></p>
         <div id="cw"><canvas id="chart"></canvas></div>
         <fieldset style="margin:8px;background:var(--silver)" id="orders">
           <legend>Order entry</legend>
@@ -328,7 +326,6 @@ function render() {
   const shown = w ?? 0, st = m[shown], px = st.candles[t].c, p = s.pos[shown];
   $("sname").textContent = w === null ? "" : st.name;
   $("sprice").textContent = w === null ? "" : usd(px);
-  $("sblurb").textContent = w === null ? "" : `${st.arch}. ${E.ARCHETYPES[st.arch].blurb}`;
   const val = p.sh * px, pl = val - p.cost;
   $("hold").innerHTML = w === null ? "" : p.sh
     ? `<span>Holding ${usd(val)}</span><span>Paid ${usd(p.cost)}</span><span>P/L <b class="${cls(pl)}">${usd(pl)} (${pct(pl / p.cost)})</b></span>`
@@ -646,7 +643,7 @@ addEventListener("resize", placePop);
 const later = E.STOCK_AT.slice(1).join(", ").replace(/, (\d+)$/, " and $1");
 const TOUR = [
   [null, "Welcome to the market", `<p>You start with <b>$${E.START_CASH}</b> and have <b>${E.TURNS} turns</b>.</p><p>The price of your stock changes each turn. Make clever investments to earn the most money by turn ${E.TURNS}! Everything is sold on the last turn.</p>`],
-  ["#cw", "The chart", `<p>This is the stock you're looking at. Each candle is one turn: <b>hollow green</b> closed higher than it opened, <b>solid red</b> closed lower.</p><p>The line above the chart says what type of stock it is and how that type tends to move. Once you've traded, ▲ marks a buy and ▼ a sell (solid for yours, hollow for a card's), and a dashed line shows your average buying price.</p>`],
+  ["#cw", "The chart", `<p>This is the stock you're looking at. Each candle is one turn: <b>hollow green</b> closed higher than it opened, <b>solid red</b> closed lower.</p><p>Once you've traded, ▲ marks a buy and ▼ a sell (solid for yours, hollow for a card's), and a dashed line shows your average buying price.</p>`],
   ["#orders", "Order entry", `<p>Each turn you get <b>one action</b> on the stock you're looking at: buy or sell (in $${E.UNIT} steps, change the amount with − and +), sell all of it, or hold.</p><p>Orders fill at the <b>next turn's opening price</b>, not the price you see now, so you can't trade on a candle that's already finished.</p><p>Keys: B buy, S sell, A sell all, Space hold.</p>`],
   [".stats", "Your score", `<p><b>Turn</b> shows how far into the game you are and when your next card arrives. <b>Cash</b> is money you haven't put into a stock yet. <b>Net worth</b> is your cash plus what your stocks are worth now.</p>`],
   ["#board", "Your stocks", `<p>You start with one stock. New ones arrive on turns ${later}. You don't choose the new stock. Switch between your stocks here.</p>`],
