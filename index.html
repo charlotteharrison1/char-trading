@@ -81,12 +81,10 @@ canvas{display:block;width:100%;height:100%}
 .icard:nth-child(even){transform:rotate(1deg)}
 .icard:hover{transform:translateX(12px)}
 .icard.sel{transform:translateX(20px);background:#ffff80}
-.ghost{width:186px;height:74px;margin-left:0;border:2px dashed #999;padding:8px 8px 8px 40px;font-size:12px;color:#666;background:#fff}
 @media(max-width:1100px){
   .wrap{padding:0 12px 120px}
   #inv{top:auto;bottom:0;left:24px;right:24px;width:auto;height:150px;min-height:0;flex-direction:row;flex-wrap:wrap;align-items:flex-start;padding:0}
   .icard{padding:40px 0 6px;width:160px}
-  .ghost{padding:44px 8px 8px;width:160px;height:110px}
   .icard b{margin:0}
   .icard:hover{transform:translateY(12px)}
   .icard.sel{transform:translateY(20px)}
@@ -357,7 +355,7 @@ function render() {
     </div>`;
   }).join("");
 
-  $("inv").innerHTML = s.inv.map((id, k) => chip(id, "inv", k)).join("") || `<div class="ghost">Your cards go here. You earn one every ${E.CARD_EVERY} turns.</div>`;
+  $("inv").innerHTML = s.inv.map((id, k) => chip(id, "inv", k)).join("");
   const selId = sel && cid(sel.at === "inv" ? s.inv[sel.k] : s.pos[sel.at].cards[sel.k]);
   $("cardpop").hidden = !selId;
   if (selId) {
@@ -647,7 +645,7 @@ addEventListener("resize", placePop);
 // tutorial: one step per part of the game. Skip it at any time; "? Tutorial" brings it back.
 const later = E.STOCK_AT.slice(1).join(", ").replace(/, (\d+)$/, " and $1");
 const TOUR = [
-  [null, "Welcome to the market", `<p>You start with <b>$${E.START_CASH}</b> and have <b>${E.TURNS} turns</b>. Each turn, every stock's price moves on by one candle.</p><p>Buy and sell to grow your money. When the last turn ends, everything is sold, and your cash is your score.</p>`],
+  [null, "Welcome to the market", `<p>You start with <b>$${E.START_CASH}</b> and have <b>${E.TURNS} turns</b>.</p><p>The price of your stock changes each turn. Make clever investments to earn the most money by turn ${E.TURNS}! Everything is sold on the last turn.</p>`],
   ["#cw", "The chart", `<p>This is the stock you're looking at. Each candle is one turn: <b>hollow green</b> closed higher than it opened, <b>solid red</b> closed lower.</p><p>The line above the chart says what type of stock it is and how that type tends to move. Once you've traded, ▲ marks a buy and ▼ a sell (solid for yours, hollow for a card's), and a dashed line shows your average buying price.</p>`],
   ["#orders", "Order entry", `<p>Each turn you get <b>one action</b> on the stock you're looking at: buy or sell (in $${E.UNIT} steps, change the amount with − and +), sell all of it, or hold.</p><p>Orders fill at the <b>next turn's opening price</b>, not the price you see now, so you can't trade on a candle that's already finished.</p><p>Keys: B buy, S sell, A sell all, Space hold.</p>`],
   [".stats", "Your score", `<p><b>Turn</b> shows how far into the game you are and when your next card arrives. <b>Cash</b> is money you haven't put into a stock yet. <b>Net worth</b> is your cash plus what your stocks are worth now.</p>`],
