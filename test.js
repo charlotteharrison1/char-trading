@@ -58,7 +58,7 @@ while (s.phase !== "over") {
 }
 assert.equal(s.unlocked.length, 5);
 
-// a card only acts on a stock you're NOT looking at, and fills at the next open
+// a card acts even on the stock you're looking at, and fills at the next open
 let seed = 1; while (E.market(seed)[0].arch !== "Volatile") seed++;   // start on a Volatile stock: 3% drops are common
 const u = E.newGame(seed), m5 = E.market(seed), v = 0;
 E.act(m5, u, { buy: 50 });
@@ -69,6 +69,7 @@ E.act(m5, u, null);
 let saw = false;
 while (u.turn < 25) {
   if (u.phase === "card") { E.choose(u, u.hand[0]); continue; }
+  E.view(u, v);                                                      // look at the card's stock
   if (u.pos[v].orders.length) {
     const before = u.log.length; E.act(m5, u, null);
     const f = u.log.slice(before).find(l => l.stock === v);

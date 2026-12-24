@@ -103,7 +103,7 @@ const Engine = (() => {
   }
 
   // Look at any stock you have, as often as you like. Your one action per turn is on the stock
-  // you're looking at when you make it, and that stock's cards sit the turn out.
+  // you're looking at when you make it. Cards keep working on every stock, including that one.
   function view(s, i) {
     if (s.phase !== "trade" || i === s.viewed || !s.unlocked.includes(i)) return false;
     s.viewed = i;
@@ -162,12 +162,11 @@ const Engine = (() => {
     if (order?.buy > 0) fill(s, "you", s.viewed, order.buy, m[s.viewed].candles[t].o);
     if (order?.sell && s.pos[s.viewed].sh) fill(s, "you", s.viewed, -order.sell, m[s.viewed].candles[t].o);
     s.pos.forEach((p, i) => {
-      if (i !== s.viewed) for (const o of p.orders) fill(s, o.who, i, o.order === "sell" ? -Infinity : o.order, m[i].candles[t].o);
+      for (const o of p.orders) fill(s, o.who, i, o.order === "sell" ? -Infinity : o.order, m[i].candles[t].o);
       p.orders = [];
     });
-    // 2. at the close, card stacks on stocks you're not looking at decide what to do next turn
+    // 2. at the close, every stock's card stack decides what to do next turn
     s.pos.forEach((p, i) => {
-      if (i === s.viewed) return;
       const closes = m[i].candles.slice(0, t + 1).map(c => c.c), price = closes.at(-1);
       for (const c of p.cards) {
         if (p.sh) c.peak = Math.max(c.peak, price);
