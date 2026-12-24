@@ -125,6 +125,10 @@ td.n{font-family:var(--mono)}
 .card svg{margin:4px 8px 0;width:120px;height:44px}
 .card span{padding:0 8px;font-size:13px}
 .card hr{border:0;border-top:1px dashed #999;margin:0 8px}
+.card b{text-decoration:none}
+.job{font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--navy)}
+.rules{display:grid;gap:5px;margin-top:6px;font-size:13px}
+.next{flex-basis:100%;font-size:12px;color:#333}
 .big{font:700 40px var(--mono)}
 .row{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 
@@ -196,7 +200,7 @@ td.n{font-family:var(--mono)}
 <div class="over" id="cardov" hidden><div class="win dlg">
   <div class="bar"><span>You earned a card</span></div>
   <div class="body">
-    <p>Pick one for your inventory. You can put it on any stock, stack it with others and move it whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
+    <p>Pick one for your inventory. Every card works alone, and does something different in a stack with others. You can move cards whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
     <div class="hand" id="hand"></div>
   </div>
 </div></div>
@@ -242,14 +246,22 @@ const cid = c => c.id ?? c;
 
 // tiny line drawings for each card
 const ART = {
-  trend: "M2 36 C30 34 40 8 70 10 S100 30 118 34|M2 30 C30 30 50 18 70 18 S100 22 118 26",
-  quick: "M2 34 L20 14 L38 30 L56 8 L74 28 L92 10 L118 22",
-  net:   "M2 24 L30 18 L58 26 L80 14 L100 8|M0 6 H120|M0 38 H120",
-  trail: "M2 34 L30 22 L58 10 L76 16 L100 30|M58 16 H120",
-  dip:   "M2 10 L40 12 L60 34 L80 26 L118 8|M60 40 V30",
+  uptrend:  "M2 38 L20 30 L40 32 L60 20 L80 22 L100 10 L118 6|M2 36 C40 32 80 22 118 16",
+  calm:     "M2 22 L20 20 L40 23 L60 21 L80 22 L100 20 L118 22|M2 12 H118|M2 32 H118",
+  high:     "M2 30 L25 22 L45 28 L65 20 L85 26 L105 8 L118 6|M2 18 H96",
+  dip:      "M2 10 L40 12 L60 34 L80 26 L118 8|M60 40 V30",
+  oversold: "M2 6 L20 10 L35 8 L50 16 L65 24 L80 32 L100 20 L118 14|M80 40 V36",
+  steady:   "M2 24 C20 14 40 34 60 24 S100 14 118 24|M20 40 V34|M60 40 V34|M100 40 V34",
+  trail:    "M2 34 L30 22 L58 10 L76 16 L100 30|M58 16 H120",
+  take:     "M2 36 L30 30 L60 18 L80 8 L100 14|M0 8 H120",
+  back:     "M2 14 L30 24 L50 36 L70 30 L90 22 L118 16|M2 22 H118",
+  time:     "M2 30 L30 22 L60 26 L90 14 L118 18|M30 42 V4|M90 42 V4",
+  scale:    "M2 38 L40 28 L80 16 L118 6|M30 42 V34|M60 42 V28|M90 42 V20",
+  half:     "M2 30 L50 28 L60 10 L118 12|M60 4 V42",
 };
+const rules = id => { const d = E.CARDS[id]; return `<span class="job">${E.JOBS[d.job]}</span><span><b>Alone:</b> ${d.alone}</span><span><b>In a stack:</b> ${d.stack}</span>${d.note ? `<span class="note">${d.note}</span>` : ""}`; };
 const art = id => `<svg viewBox="0 0 120 44">${ART[id].split("|").map((d, i) =>
-  `<path d="${d}" fill="none" stroke="${i ? (id === "trend" ? "#c00000" : "#000080") : "#000"}" stroke-width="${i ? 1.5 : 2}" ${i && id !== "trend" ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}</svg>`;
+  `<path d="${d}" fill="none" stroke="${i ? "#000080" : "#000"}" stroke-width="${i ? 1.5 : 2}" ${i ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}</svg>`;
 
 let s, m, amt = 10, sel = null;   // sel: a card picked up by clicking, { at, k }
 
@@ -340,6 +352,7 @@ function render() {
       </div>
       <div class="stack" data-drop="${i}">
         ${qp.cards.map((cd, k) => chip(cid(cd), i, k)).join("") || `<em>${sel ? "Click to place the card here" : "No cards"}</em>`}
+        ${qp.orders.length ? qp.orders.map(o => `<span class="next">Next open: <b class="${o.buy ? "up" : "down"}">${o.buy ? `buy $${o.buy}` : o.sell >= 1 ? "sell everything" : `sell ${Math.round(o.sell * 100)}%`}</b> (${o.who})</span>`).join("") : ""}
       </div>
     </div>`;
   }).join("");
@@ -349,7 +362,7 @@ function render() {
   $("cardpop").hidden = !selId;
   if (selId) {
     $("popt").textContent = E.CARDS[selId].name;
-    $("popb").innerHTML = `${art(selId)}<p>${E.CARDS[selId].text}</p><p class="note">${sel.at === "inv"
+    $("popb").innerHTML = `${art(selId)}<div class="rules">${rules(selId)}</div><p class="note">${sel.at === "inv"
       ? "In your inventory. Click a stock's card row to put it there."
       : `Card ${sel.k + 1} on ${m[sel.at].name}. Click another card row to move it, or the inventory to take it back.`} Esc or click the card again to close.</p>`;
     requestAnimationFrame(placePop);
@@ -364,7 +377,7 @@ function render() {
   $("cardov").hidden = s.phase !== "card";
   if (s.phase === "card") {
     $("hand").innerHTML = s.hand.map(id =>
-      `<button class="card" data-c="${id}"><div class="ttl">${E.CARDS[id].name}</div>${art(id)}<hr><span>${E.CARDS[id].text}</span></button>`).join("");
+      `<button class="card" data-c="${id}"><div class="ttl">${E.CARDS[id].name}</div>${art(id)}<hr>${rules(id)}</button>`).join("");
   }
   $("endov").hidden = s.phase !== "over";
   if (s.phase === "over") {
@@ -640,7 +653,8 @@ const TOUR = [
   [".stats", "Your score", `<p><b>Turn</b> shows how far into the game you are and when your next card arrives. <b>Cash</b> is money you haven't put into a stock yet. <b>Net worth</b> is your cash plus what your stocks are worth now.</p>`],
   ["#board", "Your stocks", `<p>You start with one stock. New ones arrive on turns ${later}. You don't pick them, and their types are random.</p><p>Click a stock (or press 1 to 5) to look at it, as often as you like. Each row shows how much money is in it and your profit or loss so far. Hover over a row for full stats.</p>`],
   ["#inv", "Cards", `<p>Every ${E.CARD_EVERY} turns you choose one of three cards. Each card is a trading rule that can trade a stock for you. Cards wait here until you use them.</p><p>Click any card to read what it does.</p>`],
-  ["#board .stack", "Putting cards to work", `<p>Drag a card onto a stock's card row, or click the card and then click the stock. From then on it trades that stock by itself, including the stock you're looking at.</p><p>Cards decide at each close using only past turns, and their orders fill at the next open, just like yours. You can stack several cards on one stock (they run top to bottom), and move or reorder cards at any time, for free.</p>`],
+  ["#board .stack", "Putting cards to work", `<p>Drag a card onto a stock's card row, or click the card and then click the stock. From then on it trades that stock by itself, including the stock you're looking at.</p><p>Cards decide at each close using only past turns, and their orders fill at the next open, just like yours. When a card is about to trade, its stock shows what it'll do at the next open. Move or reorder cards at any time, for free.</p>`],
+  ["#board .stack", "Stacking cards", `<p>Every card works <b>alone</b>, but put two or more on one stock and they make a stack, read top to bottom like a sentence:</p><p><b>Condition</b> cards let the cards below them act only while they're true. <b>Size</b> cards change how much the cards below them trade. <b>Buy</b> and <b>sell signals</b> trade when they fire.</p><p>A stack makes one trade a turn, and if its cards disagree, selling wins. A good stack beats its cards alone; a bad one can be worse.</p>`],
   ["#logbox", "Trade blotter", `<p>Every trade is listed here: when it happened, which stock, how much, the price it filled at, and who made it (you or a card).</p>`],
   ["#ew", "Net worth over time", `<p>Your net worth after every turn, against the dashed line at the $${E.START_CASH} you started with. Green shading means you're ahead, red means you're behind.</p>`],
   [null, "Ready", `<p>On turn ${E.TURNS} the market closes and everything is sold. You'll see the profit on each stock, and how you did compared with just buying the first stock and holding it.</p><p>Press <b>? Tutorial</b> at the top to see this again. Good luck!</p>`],
