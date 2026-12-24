@@ -89,27 +89,31 @@ assert(near(u.equity.at(-1), u.cash) && u.equity[0] === E.START_CASH);
 assert(near(u.unlocked.reduce((a, i) => a + E.profit(m5, u, i), 0), u.cash - E.START_CASH), "per-stock profits add up to your total");
 assert(saw, "the dip card should have traded on a volatile stock");
 
-// stacking rules, checked directly on made-up prices
+// combining rules, checked directly on made-up prices
 const mk = (closes, extra = {}) => ({ closes, price: closes.at(-1), prev: closes.at(-2), t: closes.length - 1, sh: 0, avg: 0, peak: 0, since: 0, parked: 0, ...extra });
 const up = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 19];      // above its 10-turn average, and a 5% dip today
 const down = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9.5];    // below its average, and a 5% dip today
 const hold = { sh: 1, avg: 10, peak: 30, since: 0 };               // in profit, but 10%+ off its best close
+const inProfit = { ...hold, peak: 19 };
 assert.deepStrictEqual(E.decide(["dip"], mk(down)), { buy: 10, who: "Dip" }, "a buy signal works alone");
-assert.equal(E.decide(["uptrend", "dip"], mk(down)), null, "a condition blocks the cards below it");
-assert.deepStrictEqual(E.decide(["uptrend", "dip"], mk(up)), { buy: 10, who: "Uptrend + Dip" }, "and lets them act when it's true");
-assert.deepStrictEqual(E.decide(["dip", "uptrend"], mk(down)), { buy: 10, who: "Dip" }, "cards above a condition aren't blocked, or credited to it");
-assert.equal(E.decide(["scale", "dip"], mk(up, { ...hold, peak: 19 })).buy, 20, "Scale in doubles buys while in profit");
+assert.equal(E.decide(["uptrend", "dip"], mk(down)), null, "a false condition stops other cards buying");
+assert.equal(E.decide(["dip", "uptrend"], mk(down)), null, "whatever order the cards are in");
+assert.deepStrictEqual(E.decide(["uptrend", "dip"], mk(up)), { buy: 10, who: "Dip" }, "a true condition lets them buy");
+assert.equal(E.decide(["uptrend", "calm", "dip"], mk(up)), null, "every condition has to be true");
+assert.equal(E.decide(["uptrend", "trail"], mk(down, hold)).sell, 1, "conditions never block selling");
+assert.deepStrictEqual(E.decide(["scale", "dip"], mk(up, inProfit)), { buy: 20, who: "Dip + Scale in" }, "Scale in doubles other cards' buys while in profit");
+assert.deepStrictEqual(E.decide(["dip", "scale"], mk(up, inProfit)), E.decide(["scale", "dip"], mk(up, inProfit)), "in any order");
 assert.equal(E.decide(["scale", "dip"], mk(up)).buy, 10, "but not when you hold nothing");
-assert.equal(E.decide(["half", "dip"], mk(up)).buy, 5, "Half measures halves buys");
+assert.equal(E.decide(["half", "dip"], mk(up)).buy, 5, "Half measures halves other cards' buys");
 assert.equal(E.decide(["half", "trail"], mk(up, hold)).sell, 0.5, "and sells");
+assert.equal(E.decide(["half", "scale", "dip"], mk(up, inProfit)).buy, 10, "sizes multiply together");
+assert.equal(E.decide(["dip", "dip"], mk(down)).buy, 20, "two buy signals buy twice");
 assert.equal(E.decide(["dip", "trail"], mk(up, hold)).sell, 1, "when cards disagree, selling wins");
-assert.equal(E.decide(["uptrend", "trail"], mk(down, hold)), null, "a sell signal below a false condition waits");
-assert.equal(E.decide(["trail", "uptrend"], mk(down, hold)).sell, 1, "above it, it stays on");
 const turnsDown = [...up.slice(0, 11), 13];                         // drops below its average this turn
 assert.deepStrictEqual(E.decide(["uptrend"], mk(turnsDown, { sh: 1 })), { sell: 1, who: "Uptrend" }, "a condition alone sells when it turns off");
 assert.equal(E.decide(["uptrend"], mk(up, { sh: 1 })), null, "and does nothing while it stays on");
 const turnsUp = [...down.slice(0, 11), 30];
 assert.equal(E.decide(["uptrend"], mk(turnsUp, { parked: 25 })).buy, 25, "and buys back with what it sold when it turns on");
 assert.equal(E.decide(["uptrend"], mk(turnsUp)).buy, 10, "or $10 if you hold none");
-for (const [id, d] of Object.entries(E.CARDS)) assert(d.name && E.JOBS[d.job] && d.alone && d.stack, `${id} is complete`);
+for (const [id, d] of Object.entries(E.CARDS)) assert(d.name && E.JOBS[d.job] && d.does && (!!d.others === (d.job === "condition" || d.job === "size")), `${id} is complete`);
 console.log("ok");

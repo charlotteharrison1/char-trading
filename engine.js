@@ -69,103 +69,100 @@ const Engine = (() => {
   // averages return null until there are enough turns, so cards stay quiet early on
   const sma = (x, n, back = 0) => x.length < n + back ? null : x.slice(x.length - n - back, x.length - back).reduce((a, b) => a + b, 0) / n;
 
-  // Every card has one of four jobs. Alone, it does its "alone" rule. In a stack (two or more cards
-  // on one stock), the stack is read top to bottom like a sentence:
-  //   condition: cards BELOW it only act while it's true
-  //   size:      changes the amounts that cards BELOW it trade
-  //   buy, sell: trade when their signal fires (if the conditions above allow)
-  // A stack makes at most one trade a turn. If its cards disagree, selling wins.
+  // Every card always does its own job. Some also change the OTHER cards on the same stock, in any order:
+  //   condition: while it's false, the other cards can't buy (selling is never blocked)
+  //   size:      multiplies what the other cards trade
+  // Effects compound: two buy signals buy twice, two sizes multiply, every condition must be true.
+  // A stock's cards make at most one trade a turn; if some want to buy and some to sell, selling wins.
   //
   // c = { closes, price, prev, t, sh, avg (your average buying price), peak, since, parked }
   const JOBS = { condition: "Condition", buy: "Buy signal", sell: "Sell signal", size: "Size" };
   const CARDS = {
     uptrend: { name: "Uptrend", job: "condition",
-      alone: "Sells everything when the price closes below its 10-turn average. When it closes back above, buys back in with the money it sold, or $10 if you hold none.",
-      stack: "Cards below it only act while the price is above its 10-turn average.",
+      does: "Sells everything when the price closes below its 10-turn average. When it closes back above, buys back in with the money it sold, or $10 if you hold none.",
+      others: "Other cards on this stock can only buy while the price is above its 10-turn average.",
       note: "Needs 10 turns of prices.",
       on: x => { const a = sma(x, 10); return a === null ? null : x.at(-1) > a; } },
     calm: { name: "Calm", job: "condition",
-      alone: "Sells everything when the stock gets wild (a move of 3% or more in the last 4 turns). When it's calm again, buys back in with the money it sold, or $10 if you hold none.",
-      stack: "Cards below it only act while every move in the last 4 turns was under 3%.",
+      does: "Sells everything when the stock gets wild (a move of 3% or more in the last 4 turns). When it's calm again, buys back in with the money it sold, or $10 if you hold none.",
+      others: "Other cards on this stock can only buy while every move in the last 4 turns was under 3%.",
       note: "Needs 5 turns of prices.",
       on: x => x.length < 5 ? null : x.slice(-5).every((v, k, w) => !k || Math.abs(v / w[k - 1] - 1) < 0.03) },
 
     high: { name: "New high", job: "buy",
-      alone: "Buys $10 when the price closes higher than any of the 4 turns before.",
-      stack: "Same, if the cards above allow it.",
+      does: "Buys $10 when the price closes higher than any of the 4 turns before.",
       fire: c => c.closes.length >= 5 && c.price > Math.max(...c.closes.slice(-5, -1)) },
     dip: { name: "Dip", job: "buy",
-      alone: "Buys $10 when the price closes 3% or more below the turn before.",
-      stack: "Same, if the cards above allow it.",
+      does: "Buys $10 when the price closes 3% or more below the turn before.",
       fire: c => c.prev != null && c.price <= 0.97 * c.prev },
     oversold: { name: "Oversold", job: "buy",
-      alone: "Buys $10 after the price has closed lower 3 turns in a row.",
-      stack: "Same, if the cards above allow it.",
+      does: "Buys $10 after the price has closed lower 3 turns in a row.",
       fire: c => c.closes.length >= 4 && c.closes.slice(-4).every((v, k, w) => !k || v < w[k - 1]) },
     steady: { name: "Steady buyer", job: "buy",
-      alone: "Buys $10 every third turn, whatever the price does.",
-      stack: "Same, if the cards above allow it.",
+      does: "Buys $10 every third turn, whatever the price does.",
       fire: c => c.t > 0 && c.t % 3 === 0 },
 
     trail: { name: "Trailing stop", job: "sell",
-      alone: "Sells everything when the price closes 10% or more below its best close since you bought in.",
-      stack: "Same. Put it above a condition to keep it on all the time.",
+      does: "Sells everything when the price closes 10% or more below its best close since you bought in.",
       fire: c => c.price <= 0.9 * c.peak },
     take: { name: "Take profit", job: "sell",
-      alone: "Sells everything when the price closes 15% or more above your average buying price.",
-      stack: "Same. Put it above a condition to keep it on all the time.",
+      does: "Sells everything when the price closes 15% or more above your average buying price.",
       fire: c => c.price >= 1.15 * c.avg },
     back: { name: "Back to average", job: "sell",
-      alone: "Sells everything when the price climbs back above its 10-turn average, having been below it the turn before.",
-      stack: "Same. Pairs well with buy signals that buy low.",
+      does: "Sells everything when the price climbs back above its 10-turn average, having been below it the turn before.",
       note: "Needs 11 turns of prices.",
       fire: c => { const a = sma(c.closes, 10), b = sma(c.closes, 10, 1); return a !== null && b !== null && c.price > a && c.prev <= b; } },
     time: { name: "Time's up", job: "sell",
-      alone: "Sells everything 4 turns after you first bought in.",
-      stack: "Same. Put it above a condition to keep it on all the time.",
+      does: "Sells everything 4 turns after you first bought in.",
       fire: c => c.t - c.since >= 4 },
 
     scale: { name: "Scale in", job: "size",
-      alone: "Buys $10 more whenever the price closes higher and you're in profit.",
-      stack: "Doubles what the cards below it buy, while you're in profit.",
-      alone_: c => c.sh && c.price > c.avg && c.prev != null && c.price > c.prev ? { buy: UNIT } : null,
+      does: "Buys $10 more whenever the price closes higher and you're in profit.",
+      others: "Doubles what the other cards on this stock buy, while you're in profit.",
+      own: c => c.sh && c.price > c.avg && c.prev != null && c.price > c.prev ? { buy: UNIT } : null,
       size: c => ({ buy: c.sh && c.price > c.avg ? 2 : 1, sell: 1 }) },
     half: { name: "Half measures", job: "size",
-      alone: "Sells half of what you hold when the price jumps 5% or more in a turn, locking in some gains.",
-      stack: "The cards below it buy and sell half as much.",
-      alone_: c => c.sh && c.prev != null && c.price >= 1.05 * c.prev ? { sell: 0.5 } : null,
+      does: "Sells half of what you hold when the price jumps 5% or more in a turn, locking in some gains.",
+      others: "The other cards on this stock buy and sell half as much.",
+      own: c => c.sh && c.prev != null && c.price >= 1.05 * c.prev ? { sell: 0.5 } : null,
       size: () => ({ buy: 0.5, sell: 0.5 }) },
   };
-  for (const k in CARDS) { const d = CARDS[k]; d.text = `Alone: ${d.alone} In a stack: ${d.stack}${d.note ? " " + d.note : ""}`; }
+  for (const k in CARDS) { const d = CARDS[k]; d.text = `${d.does}${d.others ? " With other cards: " + d.others : ""}${d.note ? " " + d.note : ""}`; }
 
-  // what one stock's stack wants to do next turn: { buy: $ } | { sell: fraction } | null, and who decided it
+  // what one card wants to do by itself: { buy: $ } | { sell: fraction } | null
+  function own(d, c) {
+    if (d.job === "condition") {
+      const now = d.on(c.closes), was = d.on(c.closes.slice(0, -1));
+      if (now === null || was === null) return null;
+      if (was && !now && c.sh) return { sell: 1 };
+      if (!was && now && (c.parked > 0 || !c.sh)) return { buy: Math.max(c.parked, UNIT) };
+      return null;
+    }
+    if (d.job === "size") return d.own(c);
+    if (d.job === "sell") return c.sh && d.fire(c) ? { sell: 1 } : null;
+    return d.fire(c) ? { buy: UNIT } : null;
+  }
+
+  // what one stock's cards want to do next turn, with every card's effect on the others applied
   function decide(ids, c) {
-    if (!ids.length) return null;
-    if (ids.length === 1) {
-      const d = CARDS[ids[0]], who = d.name;
-      if (d.job === "condition") {
-        const now = d.on(c.closes), was = d.on(c.closes.slice(0, -1));
-        if (now === null || was === null) return null;
-        if (was && !now && c.sh) return { sell: 1, who };
-        if (!was && now && (c.parked > 0 || !c.sh)) return { buy: Math.max(c.parked, UNIT), who };
-        return null;
-      }
-      if (d.job === "size") { const o = d.alone_(c); return o && { ...o, who }; }
-      if (d.job === "sell" && !c.sh) return null;
-      return d.fire(c) ? (d.job === "buy" ? { buy: UNIT, who } : { sell: 1, who }) : null;
-    }
-    let open = true, bx = 1, sx = 1, buy = 0, sell = 0;
-    const buyers = [], sellers = [], gates = [];   // gates: conditions and sizes above the current card
-    for (const id of ids) {
-      const d = CARDS[id];
-      if (d.job === "condition") { open = open && d.on(c.closes) === true; gates.push(d.name); continue; }
-      if (!open) continue;
-      if (d.job === "size") { const f = d.size(c); bx *= f.buy; sx *= f.sell; gates.push(d.name); }
-      else if (d.job === "buy" && d.fire(c)) { buy += UNIT * bx; buyers.push(...gates, d.name); }
-      else if (d.job === "sell" && c.sh && d.fire(c)) { sell = Math.max(sell, Math.min(1, sx)); sellers.push(...gates, d.name); }
-    }
-    const who = names => [...new Set(names)].join(" + ");
-    return sell ? { sell, who: who(sellers) } : buy ? { buy, who: who(buyers) } : null;
+    let buy = 0, sell = 0;
+    const buyers = [], sellers = [];
+    ids.forEach((id, j) => {
+      const d = CARDS[id], o = own(d, c);
+      if (!o) return;
+      let amt = o.buy ?? o.sell, ok = true;
+      const who = [d.name];
+      ids.forEach((id2, k) => {
+        const e = CARDS[id2];
+        if (k === j) return;
+        if (e.job === "condition" && o.buy && e.on(c.closes) !== true) ok = false;
+        if (e.job === "size") { const f = e.size(c)[o.buy ? "buy" : "sell"]; if (f !== 1) { amt *= f; who.push(e.name); } }
+      });
+      if (!ok) return;
+      if (o.buy) { buy += amt; buyers.push(...who); } else { sell = Math.max(sell, Math.min(1, amt)); sellers.push(...who); }
+    });
+    const names = list => [...new Set(list)].join(" + ");
+    return sell ? { sell, who: names(sellers) } : buy ? { buy, who: names(buyers) } : null;
   }
 
   const close = (m, s, i) => m[i].candles[s.turn].c;

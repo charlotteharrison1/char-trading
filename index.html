@@ -173,8 +173,8 @@ td.n{font-family:var(--mono)}
         <fieldset class="win" style="margin:0">
           <legend>Your stocks</legend>
           <div class="inset" id="board"></div>
-          <p class="note">Click a stock to look at it, as often as you like. Your one action each turn is on the stock you're looking at. Cards work on every stock, top to bottom, including the one you're looking at.</p>
-          <p class="note">Click any card to see what it does. Drag it onto a stock's card row, or click it and then click where it should go. Move or reorder cards any time.</p>
+          <p class="note">Click a stock to look at it, as often as you like. Your one action each turn is on the stock you're looking at. Cards work on every stock, including the one you're looking at.</p>
+          <p class="note">Click any card to see what it does. Drag it onto a stock's card row, or click it and then click where it should go. Move cards any time.</p>
         </fieldset>
         <fieldset class="win" style="margin:6px 0 0" id="logbox">
           <legend>Trade blotter</legend>
@@ -198,7 +198,7 @@ td.n{font-family:var(--mono)}
 <div class="over" id="cardov" hidden><div class="win dlg">
   <div class="bar"><span>You earned a card</span></div>
   <div class="body">
-    <p>Pick one for your inventory. Every card works alone, and does something different in a stack with others. You can move cards whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
+    <p>Pick one for your inventory. Every card works alone, and some also change what the other cards on the same stock do. You can move cards whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
     <div class="hand" id="hand"></div>
   </div>
 </div></div>
@@ -257,7 +257,7 @@ const ART = {
   scale:    "M2 38 L40 28 L80 16 L118 6|M30 42 V34|M60 42 V28|M90 42 V20",
   half:     "M2 30 L50 28 L60 10 L118 12|M60 4 V42",
 };
-const rules = id => { const d = E.CARDS[id]; return `<span class="job">${E.JOBS[d.job]}</span><span><b>Alone:</b> ${d.alone}</span><span><b>In a stack:</b> ${d.stack}</span>${d.note ? `<span class="note">${d.note}</span>` : ""}`; };
+const rules = id => { const d = E.CARDS[id]; return `<span class="job">${E.JOBS[d.job]}</span><span>${d.does}</span>${d.others ? `<span><b>With other cards:</b> ${d.others}</span>` : ""}${d.note ? `<span class="note">${d.note}</span>` : ""}`; };
 const art = id => `<svg viewBox="0 0 120 44">${ART[id].split("|").map((d, i) =>
   `<path d="${d}" fill="none" stroke="${i ? "#000080" : "#000"}" stroke-width="${i ? 1.5 : 2}" ${i ? 'stroke-dasharray="4 3"' : ""}/>`).join("")}</svg>`;
 
@@ -307,7 +307,7 @@ const spark = (closes, trades = []) => {
 };
 const chip = (id, at, k) => at === "inv"
   ? `<span class="chip icard ${sel && sel.at === "inv" && sel.k === k ? "sel" : ""}" tabindex="0" data-at="inv" data-k="${k}" title="${E.CARDS[id].text}"><b>${E.CARDS[id].name}</b>${art(id)}</span>`
-  : `<span class="chip ${sel && sel.at === at && sel.k === k ? "sel" : ""}" tabindex="0" data-at="${at}" data-k="${k}" title="${E.CARDS[id].text}">${at === "inv" ? "" : `<i>${k + 1}</i>`}${E.CARDS[id].name}</span>`;
+  : `<span class="chip ${sel && sel.at === at && sel.k === k ? "sel" : ""}" tabindex="0" data-at="${at}" data-k="${k}" title="${E.CARDS[id].text}">${E.CARDS[id].name}</span>`;
 
 function render() {
   const t = s.turn, w = s.viewed, nw = E.worth(m, s);
@@ -362,7 +362,7 @@ function render() {
     $("popt").textContent = E.CARDS[selId].name;
     $("popb").innerHTML = `${art(selId)}<div class="rules">${rules(selId)}</div><p class="note">${sel.at === "inv"
       ? "In your inventory. Click a stock's card row to put it there."
-      : `Card ${sel.k + 1} on ${m[sel.at].name}. Click another card row to move it, or the inventory to take it back.`} Esc or click the card again to close.</p>`;
+      : `On ${m[sel.at].name}. Click another card row to move it, or the inventory to take it back.`} Esc or click the card again to close.</p>`;
     requestAnimationFrame(placePop);
   }
 
@@ -651,8 +651,8 @@ const TOUR = [
   [".stats", "Your score", `<p><b>Turn</b> shows how far into the game you are and when your next card arrives. <b>Cash</b> is money you haven't put into a stock yet. <b>Net worth</b> is your cash plus what your stocks are worth now.</p>`],
   ["#board", "Your stocks", `<p>You start with one stock. New ones arrive on turns ${later}. You don't choose the new stock. Switch between your stocks here.</p>`],
   ["#inv", "Cards", `<p>Every ${E.CARD_EVERY} turns you choose one of three cards. Cards allow you to set rules to trade in the background. Combine cards cleverly to make the most money!</p>`],
-  ["#board .stack", "Putting cards to work", `<p>Drag a card onto a stock's card row, or click the card and then click the stock. From then on it trades that stock by itself, including the stock you're looking at.</p><p>Cards decide at each close using only past turns, and their orders fill at the next open, just like yours. When a card is about to trade, its stock shows what it'll do at the next open. Move or reorder cards at any time, for free.</p>`],
-  ["#board .stack", "Stacking cards", `<p>Every card works <b>alone</b>, but put two or more on one stock and they make a stack, read top to bottom like a sentence:</p><p><b>Condition</b> cards let the cards below them act only while they're true. <b>Size</b> cards change how much the cards below them trade. <b>Buy</b> and <b>sell signals</b> trade when they fire.</p><p>A stack makes one trade a turn, and if its cards disagree, selling wins. A good stack beats its cards alone; a bad one can be worse.</p>`],
+  ["#board .stack", "Putting cards to work", `<p>Drag a card onto a stock's card row, or click the card and then click the stock. From then on it trades that stock by itself, including the stock you're looking at.</p><p>When a card is about to trade, its stock shows what it'll do at the next open. Move cards between stocks at any time.</p>`],
+  ["#board .stack", "Combining cards", `<p>Every card always does its own job. Put several on one stock and their effects <b>combine</b>, in any order:</p><p><b>Conditions</b> stop the other cards buying while they're false. <b>Size</b> cards multiply what the other cards trade. Two <b>buy signals</b> that fire together buy twice as much.</p><p>If some cards want to buy and others to sell on the same turn, selling wins. A good combination beats its cards alone; a bad one can be worse.</p>`],
   ["#logbox", "Trade blotter", `<p>Every trade is listed here: when it happened, which stock, how much, the price it filled at, and who made it (you or a card).</p>`],
   ["#ew", "Net worth over time", `<p>Your net worth after every turn, against the dashed line at the $${E.START_CASH} you started with. Green shading means you're ahead, red means you're behind.</p>`],
   [null, "Ready", `<p>On turn ${E.TURNS} the market closes and everything is sold. You'll see the profit on each stock, and how you did compared with just buying the first stock and holding it.</p><p>Press <b>? Tutorial</b> at the top to see this again. Good luck!</p>`],
