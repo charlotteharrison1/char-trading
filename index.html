@@ -198,7 +198,7 @@ td.n{font-family:var(--mono)}
 <div class="over" id="cardov" hidden><div class="win dlg">
   <div class="bar"><span>You earned a card</span></div>
   <div class="body">
-    <p>Pick one for your inventory. Every card works alone, and some also change what the other cards on the same stock do. You can move cards whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
+    <p>Pick one for your inventory. You can move cards whenever you like. Cards decide at the close using only past turns, and their orders fill at the next open.</p>
     <div class="hand" id="hand"></div>
   </div>
 </div></div>
@@ -652,8 +652,8 @@ const TOUR = [
   ["#board", "Your stocks", `<p>You start with one stock. New ones arrive on turns ${later}. You don't choose the new stock. Switch between your stocks here.</p>`],
   ["#inv", "Cards", `<p>Every ${E.CARD_EVERY} turns you choose one of three cards. Cards allow you to set rules to trade in the background. Combine cards cleverly to make the most money!</p>`],
   ["#board .stack", "Putting cards to work", `<p>Drag a card onto a stock's card row, or click the card and then click the stock. From then on it trades that stock by itself, including the stock you're looking at.</p><p>When a card is about to trade, its stock shows what it'll do at the next open. Move cards between stocks at any time.</p>`],
-  ["#board .stack", "Combining cards", `<p>Every card always does its own job. Put several on one stock and their effects <b>combine</b>, in any order:</p><p><b>Conditions</b> stop the other cards buying while they're false. <b>Size</b> cards multiply what the other cards trade. Two <b>buy signals</b> that fire together buy twice as much.</p><p>If some cards want to buy and others to sell on the same turn, selling wins. A good combination beats its cards alone; a bad one can be worse.</p>`],
-  ["#logbox", "Trade blotter", `<p>Every trade is listed here: when it happened, which stock, how much, the price it filled at, and who made it (you or a card).</p>`],
+  ["#board .stack", "Combining cards", `<p>Cards on the same stock have effects on each other. Experiment to find out which combinations work!</p>`],
+  ["#logbox", "Trade blotter", `<p>Check out your trades here. See when each one happened, which stock, how much, and whether it was made by you or a card.</p>`],
   ["#ew", "Net worth over time", `<p>Your net worth after every turn, against the dashed line at the $${E.START_CASH} you started with. Green shading means you're ahead, red means you're behind.</p>`],
   [null, "Ready", `<p>On turn ${E.TURNS} the market closes and everything is sold. You'll see the profit on each stock, and how you did compared with just buying the first stock and holding it.</p><p>Press <b>? Tutorial</b> at the top to see this again. Good luck!</p>`],
 ];
