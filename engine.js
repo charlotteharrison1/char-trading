@@ -29,6 +29,17 @@ const Engine = (() => {
   };
   const NAMES = ["OAKR", "ZYPH", "MOLT", "BRIX", "KITE", "VANT", "LUMO", "QUIL", "FERN", "DOXA"];
 
+  // A random walk from open to close in STEPS small moves (a Brownian bridge): it wanders, but always ends at the close.
+  const STEPS = 12;
+  function intraday(r, o, c, vol) {
+    const w = [0];
+    for (let k = 1; k <= STEPS; k++) w.push(w[k - 1] + vol / Math.sqrt(STEPS) * gauss(r));
+    const lo = Math.log(o), lc = Math.log(c);
+    const path = w.map((v, k) => Math.exp(lo + (lc - lo) * k / STEPS + v - w[STEPS] * k / STEPS));
+    path[0] = o; path[STEPS] = c;   // exactly, not just within rounding
+    return path;
+  }
+
   // Five stocks, each a random type (a market can have three Stables). Every candle is generated
   // up front from the seed. Turn 0 is the first candle you see.
   function market(seed) {
@@ -46,7 +57,9 @@ const Engine = (() => {
         let ret = mu + a.vol * gauss(r);
         if (a.jump && r() < a.jump) ret += (r() < 0.75 ? 1 : -1) * (0.15 + 0.2 * r());
         const o = p * Math.exp(a.vol * 0.2 * gauss(r)), c = o * Math.exp(ret);  // small overnight gap
-        candles.push({ o, c, h: Math.max(o, c) * (1 + Math.abs(gauss(r)) * a.vol / 2), l: Math.min(o, c) * (1 - Math.abs(gauss(r)) * a.vol / 2) });
+        // the price's path during the turn, from open to close; the wick is its highest and lowest point, as in a real candle
+        const path = intraday(r, o, c, a.vol);
+        candles.push({ o, c, h: Math.max(...path), l: Math.min(...path) });
         p = c;
       }
       return { name, arch, candles };
