@@ -130,6 +130,20 @@ td.n{font-family:var(--mono)}
 .big{font:700 40px var(--mono)}
 .row{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 
+/* a new stock arriving */
+.badge{display:inline-block;vertical-align:middle;margin:-14px 0 -14px 6px;transform:rotate(-14deg);filter:drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 #000) drop-shadow(2px 2px 0 rgba(0,0,0,.4))}
+.badge span{display:grid;place-items:center;width:40px;height:40px;background:#ffe600;color:#d00000;font:700 11px var(--mono);letter-spacing:.02em;clip-path:polygon(50.0% 0.0%,55.9% 12.5%,65.5% 2.4%,67.3% 16.1%,79.4% 9.5%,76.9% 23.1%,90.5% 20.6%,83.9% 32.7%,97.6% 34.5%,87.5% 44.1%,100.0% 50.0%,87.5% 55.9%,97.6% 65.5%,83.9% 67.3%,90.5% 79.4%,76.9% 76.9%,79.4% 90.5%,67.3% 83.9%,65.5% 97.6%,55.9% 87.5%,50.0% 100.0%,44.1% 87.5%,34.5% 97.6%,32.7% 83.9%,20.6% 90.5%,23.1% 76.9%,9.5% 79.4%,16.1% 67.3%,2.4% 65.5%,12.5% 55.9%,0.0% 50.0%,12.5% 44.1%,2.4% 34.5%,16.1% 32.7%,9.5% 20.6%,23.1% 23.1%,20.6% 9.5%,32.7% 16.1%,34.5% 2.4%,44.1% 12.5%)}
+#news .badge{margin:-4px 0 0 10px}
+#sname .badge{margin:-18px 0 -18px 10px}
+#sname .badge span{width:50px;height:50px;font-size:13px}
+.stock.arrive .top{animation:flash .4s steps(1) 5}
+@keyframes flash{50%{background:#ffff00;color:#000}}
+#news{position:fixed;top:12px;left:50%;z-index:8;width:min(420px,calc(100vw - 16px));transform:translate(-50%,-150%);transition:transform .3s;cursor:pointer}
+#news.show{transform:translate(-50%,0)}
+#news .body{padding:8px 10px;background:var(--paper)}
+#news .body b{font:700 20px var(--mono)}
+@media(prefers-reduced-motion:reduce){.stock.arrive .top{animation:none}#news{transition:none}}
+
 /* tutorial: dims the page, outlines one part, explains it */
 .bar button{min-height:22px;padding:0 8px;font-size:12px}
 #tourblock{position:fixed;inset:0;z-index:30}
@@ -221,6 +235,7 @@ td.n{font-family:var(--mono)}
 
 <div class="win pop stockpop" id="stockpop" hidden role="tooltip"><div class="bar"><span id="spt"></span></div><div class="body" id="spb"></div></div>
 
+<div class="win" id="news" role="status" aria-live="polite"><div class="bar"><span>★ New stock listed</span></div><div class="body" id="newsb"></div></div>
 <div id="tourblock" hidden></div><div id="tourhl" hidden></div>
 <div class="win" id="tour" hidden role="dialog" aria-labelledby="tourt">
   <div class="bar"><span id="tourt"></span><button id="tourskip">Skip tutorial</button></div>
@@ -263,7 +278,7 @@ const art = id => `<svg viewBox="0 0 120 44">${ART[id].split("|").map((d, i) =>
 
 let s, m, amt = 10, sel = null;   // sel: a card picked up by clicking, { at, k }
 
-function start(seed) { s = E.newGame(seed); m = E.market(seed); amt = 10; sel = null; $("msg").textContent = `Market open. Your first stock is ${m[0].name} (${m[0].arch}).`; render(); }
+function start(seed) { $("news").classList.remove("show"); s = E.newGame(seed); m = E.market(seed); amt = 10; sel = null; $("msg").textContent = `Market open. Your first stock is ${m[0].name} (${m[0].arch}).`; render(); }
 const fresh = () => start(Math.floor(Math.random() * 1e6));
 
 function act(order) {
@@ -282,9 +297,14 @@ function act(order) {
 }
 
 // a stock you didn't choose has just joined your board
+let flashRow = null, newsTimer;   // the row to flash on the next render
 const arrived = had => {
   if (s.unlocked.length === had) return "";
   const q = m[s.unlocked.at(-1)];
+  flashRow = s.unlocked.at(-1);
+  $("newsb").innerHTML = `<b>${q.name}</b> <span class="badge"><span>NEW!</span></span><br>${q.arch}. ${E.ARCHETYPES[q.arch].blurb} You're looking at it now.`;
+  $("news").classList.add("show"); clearTimeout(newsTimer);
+  newsTimer = setTimeout(() => $("news").classList.remove("show"), 5000);
   return ` New stock: ${q.name} (${q.arch}). You're looking at it now.`;
 };
 
@@ -326,7 +346,8 @@ function render() {
 
   // the stock you're looking at
   const shown = w ?? 0, st = m[shown], px = st.candles[t].c, p = s.pos[shown];
-  $("sname").textContent = w === null ? "" : st.name;
+  const isNew = i => { const n = s.unlocked.indexOf(i); return n > 0 && E.STOCK_AT[n] === t; };
+  $("sname").innerHTML = w === null ? "" : st.name + (isNew(w) ? ' <span class="badge"><span>NEW!</span></span>' : "");
   $("sprice").textContent = w === null ? "" : usd(px);
   $("sblurb").textContent = w === null ? "" : `${st.arch}. ${E.ARCHETYPES[st.arch].blurb}`;
   const val = p.sh * px, pl = val - p.cost;
@@ -342,9 +363,9 @@ function render() {
   $("board").innerHTML = s.unlocked.map((i, n) => {
     const q = m[i], qp = s.pos[i], on = i === w, value = qp.sh * q.candles[t].c;
     const closes = q.candles.slice(0, t + 1).map(k => k.c), pl = E.profit(m, s, i), bought = boughtIn(i);
-    return `<div class="stock ${on ? "on" : ""}">
+    return `<div class="stock ${on ? "on" : ""} ${i === flashRow ? "arrive" : ""}">
       <div class="top" data-view="${i}" tabindex="${on ? -1 : 0}">
-        <span><span class="sym">${n + 1}. ${q.name}</span><br><small>${q.arch}</small></span>
+        <span><span class="sym">${n + 1}. ${q.name}</span>${isNew(i) ? '<span class="badge"><span>NEW!</span></span>' : ""}<br><small>${q.arch}</small></span>
         <span>${spark(closes, s.log.filter(l => l.stock === i && l.turn <= t))}</span>
         <span class="r">${bought ? `${qp.sh ? `<b>${usd(value)}</b> in it` : "Sold out"}<br><small class="${cls(pl)}">${signed(pl)} (${pct(pl / bought)})</small>` : "<small>No money in it</small>"}</span>
       </div>
@@ -355,6 +376,7 @@ function render() {
     </div>`;
   }).join("");
 
+  flashRow = null;   // flash once, not on every redraw
   $("inv").innerHTML = s.inv.map((id, k) => chip(id, "inv", k)).join("");
   const selId = sel && cid(sel.at === "inv" ? s.inv[sel.k] : s.pos[sel.at].cards[sel.k]);
   $("cardpop").hidden = !selId;
@@ -692,6 +714,7 @@ function tourEnd() {
   for (const id of ["tour", "tourblock", "tourhl"]) $(id).hidden = true;
   try { localStorage.setItem("charTradingTourDone", "1"); } catch {}
 }
+$("news").onclick = () => $("news").classList.remove("show");
 $("tournext").onclick = () => tourAt < TOUR.length - 1 ? tourShow(tourAt + 1) : tourEnd();
 $("tourback").onclick = () => tourAt > 0 && tourShow(tourAt - 1);
 $("tourskip").onclick = tourEnd;
