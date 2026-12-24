@@ -170,13 +170,19 @@ const Engine = (() => {
   const profit = (m, s, i) => s.pos[i].sh * close(m, s, i) - s.log.filter(l => l.stock === i).reduce((a, l) => a + l.dollars, 0);
   const worth = (m, s) => s.cash + s.pos.reduce((t, p, i) => t + p.sh * close(m, s, i), 0);
 
+  // You start with all your money in the first stock, bought at turn 0's open, so moving money
+  // into another stock means deciding to sell first.
   function newGame(seed) {
-    return {
+    const s = {
       seed, turn: 0, phase: "trade", cash: START_CASH, viewed: 0,
-      unlocked: [0], left: [1, 2, 3, 4], inv: [], hand: null, log: [], equity: [START_CASH],  // net worth at each turn's close
+      unlocked: [0], left: [1, 2, 3, 4], inv: [], hand: null, log: [], equity: [],  // net worth at each turn's close
       // per stock: your shares, what they cost, its card stack, and cash its cards sold and may buy back with
       pos: [0, 1, 2, 3, 4].map(() => ({ sh: 0, cost: 0, cards: [], parked: 0, orders: [], since: 0, peak: 0 })),
     };
+    const m = market(seed);
+    fill(s, "you", 0, START_CASH, m[0].candles[0].o);
+    s.equity.push(worth(m, s));
+    return s;
   }
 
   // A new stock arrives on schedule. You don't choose it: types are random, so it's a surprise.

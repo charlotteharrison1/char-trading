@@ -15,9 +15,13 @@ m.forEach(st => { assert.equal(st.candles.length, E.TURNS + 1); st.candles.forEa
 const s = E.newGame(42);
 assert.equal(s.turn, 0); assert.equal(s.phase, "trade"); assert.equal(s.viewed, 0); assert.deepStrictEqual(s.unlocked, [0]);
 
-E.act(m, s, { buy: 37 });                                      // rounds down to $30
-assert.equal(s.cash, E.START_CASH - 30);
-assert.equal(s.log[0].price, m[0].candles[1].o, "orders fill at the NEXT turn's open");
+assert.equal(s.cash, 0, "you start with all your money in the first stock");
+assert.deepStrictEqual([s.log[0].turn, s.log[0].dollars, s.log[0].price], [0, E.START_CASH, m[0].candles[0].o], "bought at turn 0's open");
+assert(near(s.equity[0], E.worth(m, s)), "net worth starts at what that stock is worth at turn 0's close");
+E.act(m, s, { buy: 10 }); assert.equal(s.log.length, 1, "no cash, so nothing to buy with");
+E.act(m, s, { sell: 30 });
+assert(near(s.cash, 30));
+assert.equal(s.log[1].price, m[0].candles[2].o, "orders fill at the NEXT turn's open");
 E.act(m, s, { sell: Infinity }); assert.equal(s.pos[0].sh, 0); assert.equal(s.pos[0].cost, 0);
 E.act(m, s, { buy: 500 }); assert(s.cash < 10, "buy is capped to cash in $10 units");
 while (s.phase === "trade") E.act(m, s, null);
@@ -61,7 +65,7 @@ assert.equal(s.unlocked.length, 5);
 // a card acts even on the stock you're looking at, and fills at the next open
 let seed = 1; while (E.market(seed)[0].arch !== "Volatile") seed++;   // start on a Volatile stock: 3% drops are common
 const u = E.newGame(seed), m5 = E.market(seed), v = 0;
-E.act(m5, u, { buy: 50 });
+E.act(m5, u, { sell: 50 });                                         // free up cash for the card to buy with
 while (u.phase === "trade") E.act(m5, u, null);
 E.choose(u, u.hand[0]);                                              // stock 1 arrives, so we stop looking at stock 0
 u.inv = ["dip"]; E.move(m5, u, { at: "inv", k: 0 }, { at: v });
@@ -85,7 +89,7 @@ while (u.phase !== "over") {
 assert(u.pos.every(p => p.sh === 0), "everything is sold at market close");
 assert(near(E.worth(m5, u), u.cash));
 assert.equal(u.equity.length, E.TURNS + 1, "one net worth point per turn");
-assert(near(u.equity.at(-1), u.cash) && u.equity[0] === E.START_CASH);
+assert(near(u.equity.at(-1), u.cash) && near(u.equity[0], E.worth(m5, E.newGame(seed))));
 assert(near(u.unlocked.reduce((a, i) => a + E.profit(m5, u, i), 0), u.cash - E.START_CASH), "per-stock profits add up to your total");
 assert(saw, "the dip card should have traded on a volatile stock");
 

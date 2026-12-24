@@ -277,7 +277,7 @@ const art = id => `<svg viewBox="0 0 120 44">${ART[id].split("|").map((d, i) =>
 
 let s, m, amt = 10, sel = null;   // sel: a card picked up by clicking, { at, k }
 
-function start(seed) { $("news").classList.remove("show"); s = E.newGame(seed); m = E.market(seed); amt = 10; sel = null; $("msg").textContent = `Market open. Your first stock is ${m[0].name} (${m[0].arch}).`; render(); }
+function start(seed) { $("news").classList.remove("show"); s = E.newGame(seed); m = E.market(seed); amt = 10; sel = null; $("msg").textContent = `Market open. All your $${E.START_CASH} is in your first stock, ${m[0].name} (${m[0].arch}). Sell some to free up cash.`; render(); }
 const fresh = () => start(Math.floor(Math.random() * 1e6));
 
 function act(order) {
@@ -404,8 +404,8 @@ function render() {
       return `<tr><td class="mono">${m[i].name}</td><td>${m[i].arch}</td><td>${s.pos[i].cards.map(c => E.CARDS[cid(c)].name).join(", ") || "-"}</td><td class="n ${cls(profit)}">${usd(profit)}</td></tr>`;
     }).join("");
     const first = s.unlocked[0];
-    const hold = E.START_CASH * m[first].candles.at(-1).c / m[first].candles[1].o;
-    $("bench").textContent = `For comparison: putting all $100 into ${m[first].name} on turn 0 and never touching it would have ended at ${usd(hold)}.`;
+    const hold = E.START_CASH * m[first].candles.at(-1).c / m[first].candles[0].o;
+    $("bench").textContent = `For comparison: if you'd never sold the ${m[first].name} you started with, you'd have ended with ${usd(hold)}.`;
   }
   draw(shown);
   drawEq();
@@ -664,7 +664,7 @@ addEventListener("resize", placePop);
 // tutorial: one step per part of the game. Skip it at any time; "? Tutorial" brings it back.
 const later = E.STOCK_AT.slice(1).join(", ").replace(/, (\d+)$/, " and $1");
 const TOUR = [
-  [null, "Welcome to the market", `<p>You start with <b>$${E.START_CASH}</b> and have <b>${E.TURNS} turns</b>.</p><p>The price of your stock changes each turn. Make clever investments to earn the most money by turn ${E.TURNS}!</p><p>Everything is sold on the last turn.</p>`],
+  [null, "Welcome to the market", `<p>You start with <b>$${E.START_CASH}</b>, all of it in your first stock, and have <b>${E.TURNS} turns</b>. To buy anything else, sell some first.</p><p>The price of your stock changes each turn. Make clever investments to earn the most money by turn ${E.TURNS}!</p><p>Everything is sold on the last turn.</p>`],
   ["#cw", "The chart", `<p>This is the stock you're looking at. Each candle is one turn: <b>hollow green</b> closed higher than it opened, <b>solid red</b> closed lower. The thin line through each candle (the wick) runs from the highest to the lowest price during that turn.</p><p>The line above the chart says what type of stock it is and how that type tends to move. Once you've traded, ▲ marks a buy and ▼ a sell (solid for yours, hollow for a card's), and a dashed line shows your average buying price.</p>`],
   ["#orders", "Order entry", `<p>Each turn you get <b>one action</b> on the stock you're looking at: buy or sell (in $${E.UNIT} steps, change the amount with − and +), sell all of it, or hold.</p><p>Orders fill at the <b>next turn's opening price</b>, not the price you see now, so you can't trade on a candle that's already finished.</p><p>Keys: B buy, S sell, A sell all, Space hold.</p>`],
   [".stats", "Your score", `<p><b>Turn</b> shows how far into the game you are and when your next card arrives. <b>Cash</b> is money you haven't put into a stock yet. <b>Net worth</b> is your cash plus what your stocks are worth now.</p>`],
